@@ -27,7 +27,7 @@ test('Scene Graph chấp nhận số scene linh hoạt và chuẩn hoá ngân s�
   ] }, { minChapterWords: 5000 });
   assert.strictEqual(p.scenes.length, 3);
   assert.strictEqual(p.scenes[0].targetWords, 350);
-  assert.strictEqual(p.scenes[1].targetWords, 2200);
+  assert.strictEqual(p.scenes[1].targetWords, 3800);   // V14.7.59: trần scene nâng 2200 → 3800
 });
 
 test('V14 Contract Validator từ chối nhân vật ngoài cast và thiếu mustChange', () => {

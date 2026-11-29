@@ -439,7 +439,7 @@ function compactSceneContract(scene) {
   });
   if (Array.isArray(s.beats) && s.beats.length) out.beats = s.beats.map(x => String(x).replace(/\s+/g, ' ').trim().slice(0, 180)).filter(Boolean).slice(0, 6);
   if (Array.isArray(s.characters) && s.characters.length) out.characters = s.characters.map(x => String(x).trim().slice(0, 60)).filter(Boolean).slice(0, 6);
-  if (Number(s.targetWords)) out.targetWords = Math.max(350, Math.min(2200, Number(s.targetWords)));
+  if (Number(s.targetWords)) out.targetWords = Math.max(350, Math.min(3800, Number(s.targetWords)));
   return out;
 }
 
@@ -579,7 +579,7 @@ function normalizeAdaptiveScenePlan(raw, st) {
     characters: Array.isArray(s.characters) ? s.characters.map(x => String(x).slice(0, 100)).filter(Boolean).slice(0, 8) : [],
     location: String(s.location || '').slice(0, 180),
     time: String(s.time || '').slice(0, 180),
-    targetWords: Math.max(350, Math.min(2200, Number(s.targetWords) || Math.round(limits.target / Math.max(1, obj.scenes.length)))),
+    targetWords: Math.max(350, Math.min(3800, Number(s.targetWords) || Math.round(limits.target / Math.max(1, obj.scenes.length)))),
     mustChange: String(_planField(s, ['mustChange', 'must_change', 'mustchange', 'must-change', 'change', 'keyChange', 'sceneChange', 'outcome'])).slice(0, 400),
     handoff: String(_planField(s, ['handoff', 'hand_off', 'hand-off', 'handOff', 'transition', 'nextHook', 'bridge'])).slice(0, 400),
     ...(Array.isArray(s.outlineItems) ? { outlineItems: s.outlineItems.map(Number).filter(x => Number.isInteger(x) && x > 0 && x <= 20) } : {})
@@ -1596,7 +1596,7 @@ function matureScenePlanBlock(st, chapterNumber, priorChapters) {
   const parts = [
     'LỊCH CẢNH NÓNG (truyện người lớn 18+, Trọng tâm = ' + mf.toUpperCase() + '):',
     primary
-      ? '- Chương này BẮT BUỘC có ít nhất MỘT scene là CẢNH NÓNG chính (targetWords ≥ 1100): ghi đúng cụm "cảnh nóng" trong beats, nêu 2 nhân vật tham gia (đều ≥18 tuổi, đúng tên hồ sơ), địa điểm, tình huống dẫn tới, và điều cảnh đó làm đổi quan hệ/thế lực. Nếu cốt truyện chương có nhiều tình huống thì chọn tình huống hợp nhất để đặt cảnh nóng; không bỏ cảnh nóng để nhường chỗ cho đoạn dẫn truyện. Cảnh nóng chiếm khoảng 40–60% độ dài chương (các đoạn dẫn/âm mưu đặt trước hoặc sau, chương kết bằng móc nối như tin nhắn/cuộc gọi của kẻ thù).'
+      ? '- Chương này BẮT BUỘC có ít nhất MỘT scene là CẢNH NÓNG chính (targetWords ≥ 2000): ghi đúng cụm "cảnh nóng" trong beats, nêu 2 nhân vật tham gia (đều ≥18 tuổi, đúng tên hồ sơ), địa điểm, tình huống dẫn tới, và điều cảnh đó làm đổi quan hệ/thế lực. Nếu cốt truyện chương có nhiều tình huống thì chọn tình huống hợp nhất để đặt cảnh nóng; không bỏ cảnh nóng để nhường chỗ cho đoạn dẫn truyện. Cảnh nóng chiếm khoảng 40–60% độ dài chương (các đoạn dẫn/âm mưu đặt trước hoặc sau, chương kết bằng móc nối như tin nhắn/cuộc gọi của kẻ thù).'
       : '- Nên có cảnh nóng nếu quan hệ đã tích tụ đủ; nếu có thì ghi cụm "cảnh nóng" trong beats và nêu 2 nhân vật (≥18).',
     '- Nếu Arc/Outline không nhắc cảnh nóng: vẫn thêm dưới dạng beat hỗ trợ [S] bám đúng tình huống và nhân vật đang có; không lệch mốc chính của Arc.',
     '- Mỗi cảnh nóng phải đổi bối cảnh, động lực hoặc thế lực so với cảnh trước, và có hậu quả sau cảnh.',
@@ -1625,7 +1625,7 @@ function injectHotBeat(graph, st, chapterContract) {
   const sc = graph.scenes[idx];
   sc.beats = (sc.beats || []).concat(['[S] cảnh nóng giữa ' + mc + ' và ' + pn + ' (đều trưởng thành): kháng cự → cơ thể phản bội → điểm gãy nhỏ → day dứt; đổi thế lực/quan hệ, nhân vật nữ chưa đổ hoàn toàn']);
   sc.characters = Array.from(new Set([].concat(sc.characters || [], [mc, pn])));
-  sc.targetWords = Math.max(Number(sc.targetWords) || 0, 1100);
+  sc.targetWords = Math.max(Number(sc.targetWords) || 0, 2000);
   graph.heatInjected = true;
   return graph;
 }
@@ -1953,6 +1953,28 @@ function fixDialogueStutter(text) {
 /* ≥3 đoạn liên tiếp (≥7 từ) không có dấu câu cuối = model đang sụp (không phải thơ/tiêu đề). */
 function noEndPara(p) { const t = String(p || '').trim(); if (/^(?:[•·*\-–]|\d+[.)])\s/.test(t)) return false; return (t.match(/\S+/g) || []).length >= 7 && !/[.!?…"”’:;)\]—]$/.test(t); }
 function unpunctRunMax(paras) { let r = 0, m = 0; for (const p of paras) { if (noEndPara(p)) { r++; m = Math.max(m, r); } else r = 0; } return m; }
+/* V14.7.58: thoại KIỂU NGOẶC KÉP bị cắt giữa chừng: đoạn mở ngoặc mà chưa đóng, đoạn sau (không mở ngoặc mới) mới đóng → nối lại thành một đoạn. */
+function quoteOpenCount(p) { const t = String(p || ''); const curly = (t.match(/“/g) || []).length - (t.match(/”/g) || []).length; if (curly !== 0) return curly; return (t.match(/"/g) || []).length % 2; }
+function isOpenQuotePara(p) { const t = String(p || '').trim(); return /^["“]/.test(t) && quoteOpenCount(t) > 0; }
+function joinOpenQuotes(text) {
+  const src = String(text || ''); if (!/["“]/.test(src) || !/\n\s*\n/.test(src)) return src;
+  const paras = src.split(/\n{2,}/), out = []; let changed = false;
+  for (let i = 0; i < paras.length; i++) {
+    let p = paras[i];
+    if (isOpenQuotePara(p) && !/^—/.test(p.trim())) {
+      let acc = p, j = i + 1, used = 0;
+      while (j < paras.length && used < 2 && quoteOpenCount(acc) > 0) {
+        const n = paras[j], nt = n.trim(), nw = (nt.match(/\S+/g) || []).length;
+        if (/^["“—]/.test(nt) || nw > 70 || (acc.match(/\S+/g) || []).length + nw > 130) break;
+        acc = acc.replace(/\s+$/, '') + ' ' + nt; used++; j++;
+      }
+      const lastQ = Math.max(acc.lastIndexOf('"'), acc.lastIndexOf('”')), tailW = (acc.slice(lastQ + 1).match(/\S+/g) || []).length;
+      if (used > 0 && quoteOpenCount(acc) === 0 && tailW <= 24 && !/""|”“|“”/.test(acc)) { out.push(acc); i = j - 1; changed = true; continue; }
+    }
+    out.push(p);
+  }
+  return changed ? out.join('\n\n') : src;
+}
 function joinSplitDialogue(text) {
   const src = String(text || ''); if (!/\n\s*\n/.test(src) || src.indexOf('—') < 0) return src;
   const paras = src.split(/\n{2,}/), out = []; let changed = false;
@@ -1982,6 +2004,7 @@ function cleanModelArtifacts(text) {
   t = stripPlanningLeak(t);   // V14.7.55
   t = normalizeDialogueDash(t); t = fixDialogueStutter(t);   // V14.7.57
   t = joinSplitDialogue(t);   // V14.7.56
+  t = joinOpenQuotes(t);   // V14.7.58
   t = fixGluedPunctuation(t); t = fixEnglishLeaks(t);   // V14.7.51
   EN_LEAK_MAP.forEach(([re, vi]) => { t = t.replace(re, (m, off) => { const cap = /^[A-Z]/.test(m) && (off === 0 || /[.!?…"\n]\s*$/.test(t.slice(Math.max(0, off - 3), off))); return cap ? vi.charAt(0).toUpperCase() + vi.slice(1) : vi; }); });
   t = t.replace(/Chi tiết dưới đây[^.\n]*\.\s*/g, '').replace(/(^|\n)\s*(?:Bản viết gọn|Viết lại(?: gọn| lần cuối)?)\s*:\s*/g, '$1');
@@ -3292,13 +3315,14 @@ function applySegmentRepair(text, repair) {
 // ===== V12.32.13: GIỚI HẠN OUTPUT & MỞ RỘNG CHƯƠNG BẰNG CHÈN ĐOẠN (không viết lại cả chương) =====
 // Mọi lệnh gọi AI bị chặn ở AI_MAX_OUTPUT_TOKENS token output (provider ~8192). Chương dài (vd 5000+ từ ≈ 9–11k token)
 // KHÔNG thể được "viết lại toàn bộ" trong một lệnh gọi → bị cắt/tóm tắt. Thay vào đó AI chỉ viết các đoạn mới cần chèn.
-const AI_MAX_OUTPUT_TOKENS = 7800;
+const AI_MAX_OUTPUT_TOKENS = 18000;   // V14.7.60: người dùng nâng (trước 7800). CHƯA kiểm giới hạn thật của provider/model — nếu API báo lỗi 400 về max_tokens thì hạ về 8000.
+const WHOLE_REWRITE_TOKENS = 7800;   // V14.7.59: viết lại/mở rộng CẢ chương trong một lệnh vẫn dùng trần cũ để không bỏ qua đường chia đoạn an toàn
 function estimateOutputTokens(text) { return Math.ceil(String(text || "").length / 3); }   // ước lượng thô cho tiếng Việt
 function wholeRewriteFits(text) {
   const est = Math.ceil(estimateOutputTokens(text) * 1.12);
-  return { fits: est <= Math.floor(AI_MAX_OUTPUT_TOKENS * 0.9), est, cap: AI_MAX_OUTPUT_TOKENS };
+  return { fits: est <= Math.floor(WHOLE_REWRITE_TOKENS * 0.9), est, cap: WHOLE_REWRITE_TOKENS };
 }
-function expandMaxTokens(needWords) { return Math.max(1500, Math.min(AI_MAX_OUTPUT_TOKENS, Math.ceil(Math.max(0, Number(needWords) || 0) * 2.6) + 1200)); }
+function expandMaxTokens(needWords) { return Math.max(1500, Math.min(WHOLE_REWRITE_TOKENS, Math.ceil(Math.max(0, Number(needWords) || 0) * 2.6) + 1200)); }
 function buildExpandInsertPrompt(o) {
   const wc = o.wc, need = Math.max(150, Math.ceil(o.goal * 1.04 - wc)), room = Math.max(0, o.maxWords - wc);
   const brief = [o.directive ? ("MỆNH LỆNH: " + String(o.directive).trim()) : "", o.hint ? ("GỢI Ý: " + String(o.hint).trim()) : ""].filter(Boolean).join("\n");
@@ -4561,6 +4585,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
   const limits = adaptiveChapterWordLimits(st);
   const timeLeft = typeof deps.timeLeft === 'function' ? deps.timeLeft : () => Infinity;
   const minSceneMs = deps.minSceneMs || 70000, minTopUpMs = deps.minTopUpMs || 70000;
+  const sceneNeedMs = sc => Math.max(minSceneMs, Math.min(240000, Math.round((Number(sc && sc.targetWords) || 0) * 45)));   // V14.7.59: scene dài (trần nâng 3800 từ) cần nhiều thời gian hơn 70s mới bắt đầu được; scene ≤~1550 từ giữ nguyên 70s
   const recent = buildRecentBlocks(priorChapters).recentFullText;
   const chapterNumber = priorChapters.length + 1;
   let chapterContract = deps.buildContract(st, chapterNumber, priorChapters);
@@ -4590,7 +4615,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
         const checked = validateAdaptiveScenePlan(candidate, chapterContract);
         lastCandidate = candidate; lastChecked = checked;
         if (checked.ok && outlineItems) { const om = validateOutlineMapping(candidate, outlineItems); if (om.length) { checked.ok = false; checked.mappingOnly = true; checked.errors = om.map(x => 'OUTLINE: ' + x); } }
-        if (checked.ok && chapterNeedsHeat(st) && !planHasHotBeat(candidate)) { checked.ok = false; checked.heatOnly = true; checked.errors = ['THIẾU CẢNH NÓNG: Trọng tâm PRIMARY bắt buộc có ít nhất một scene ghi đúng cụm "cảnh nóng" trong beats, nêu 2 nhân vật trưởng thành, targetWords ≥ 1100.']; }
+        if (checked.ok && chapterNeedsHeat(st) && !planHasHotBeat(candidate)) { checked.ok = false; checked.heatOnly = true; checked.errors = ['THIẾU CẢNH NÓNG: Trọng tâm PRIMARY bắt buộc có ít nhất một scene ghi đúng cụm "cảnh nóng" trong beats, nêu 2 nhân vật trưởng thành, targetWords ≥ 2000.']; }
         lastChecked = checked;
         if (checked.ok) { graph = candidate; if (outlineItems) outlineMap = 'ai'; } else planError = checked.errors.join(' | ');
       }
@@ -4660,9 +4685,9 @@ async function runAdaptiveChapterPipeline(o, deps) {
   const prevUnfinished = priorChapters.length > 0 && endsMidScene(String(priorChapters[priorChapters.length - 1].text || ''));   // V14.7.50
   for (let i = 0; i < graph.scenes.length; i++) {
     let scene = graph.scenes[i];
-    if (i === 0 && prevUnfinished) scene = Object.assign({}, scene, { targetWords: Math.max(Number(scene.targetWords) || 0, Math.min(2200, Math.round(limits.target * 0.4))) });   // V14.7.50: cảnh bỏ dở được trọn nhịp, không bị chốt vài trăm từ
+    if (i === 0 && prevUnfinished) scene = Object.assign({}, scene, { targetWords: Math.max(Number(scene.targetWords) || 0, Math.min(3800, Math.round(limits.target * 0.5))) });   // V14.7.50: cảnh bỏ dở được trọn nhịp, không bị chốt vài trăm từ
     if (countWords(pieces.join('\n\n')) >= limits.maxAccept) break;
-    if (pieces.length && timeLeft() < minSceneMs) { timedOut = true; break; }
+    if (pieces.length && timeLeft() < sceneNeedMs(scene)) { timedOut = true; break; }
     const route = deps.route(scene, o, previousTail);
     const _own = sceneOwnItems(scene);
     lastRoute = route;
@@ -4674,7 +4699,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
     const sceneT0 = Date.now(), sceneMetric = { sceneId: scene.id, outlineItems: Array.isArray(scene.outlineItems) ? scene.outlineItems.slice() : [], targetWords: Number(scene.targetWords) || 0, attempts: 0, retries: 0, inputChars: 0, outputWords: 0, status: 'running', errors: [], patched: false, aiReviews: 0 };
     let correction = '', degenFallback = false, degenSalvaged = false, degenTries = 0, degenKindRunOn = false, maxTr = maxSceneRetries, accepted = null, skipScene = false, lastErrors = [], sceneTries = 0, lastText = '', lastAiOnly = false, bestAiOnly = null, beatChecked = false;
     for (let sa = 0; sa <= maxTr; sa++) {
-      if (sa > 0 && timeLeft() < minSceneMs) break;
+      if (sa > 0 && timeLeft() < sceneNeedMs(scene)) break;
       sceneTries++;
       sceneMetric.attempts = sceneTries; sceneMetric.retries = Math.max(0, sceneTries - 1);
       const prompt = buildAdaptiveSceneWritePrompt({
@@ -4695,7 +4720,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
       let text, rawDg = { bad: false, reasons: [] };
       try {
         const r = await callAI(prompt, {
-          maxTokens: Math.min(3600, Math.max(1100, Math.ceil(pScene.targetWords * (degenTries ? 1.5 : 1.9)))),   // V14.7.41: sau khi sụp → giới hạn ngắn hơn, nhiệt thấp, phạt lặp mạnh hơn
+          maxTokens: Math.min(8000, Math.max(2000, Math.ceil(pScene.targetWords * (degenTries ? 1.5 : 1.9)))),   // V14.7.41: sau khi sụp → giới hạn ngắn hơn, nhiệt thấp, phạt lặp mạnh hơn
           temperature: degenTries ? 0.55 : Math.max(0.5, (route.nsfw ? 0.78 : 0.72) - (sa ? 0.1 : 0)),
           modelOverride: (degenFallback && deps.fallbackModel) ? deps.fallbackModel : route.model,   // V14.7.39: lượt viết lại sau khi model sụp → dùng model chính
           systemPrompt: SCENE_SYSTEM_PROMPT,
@@ -4821,8 +4846,8 @@ async function runAdaptiveChapterPipeline(o, deps) {
     /* V14.7.54: scene đã bị cắt sau khi sụp và còn quá ngắn → viết tiếp phần còn thiếu (1 lượt, model chính, nhiệt thấp, qua cổng văn suy biến). */
     if (deps.salvageContinue !== false && accepted && degenSalvaged && !skipScene && countWords(accepted) < (Number(scene.targetWords) || 0) * 0.8 && timeLeft() > minSceneMs) {
       try {
-        const remaining = Math.max(300, Math.min(1300, Math.round((Number(scene.targetWords) || 900) - countWords(accepted))));
-        const sr = await callAI(buildSalvageContinuePrompt({ text: accepted, scene, remaining }), { maxTokens: Math.min(3200, Math.ceil(remaining * 2.2)), temperature: 0.55, modelOverride: deps.fallbackModel || route.model, systemPrompt: SCENE_SYSTEM_PROMPT, frequency_penalty: 0.08, presence_penalty: 0.04, streaming: false });
+        const remaining = Math.max(300, Math.min(2500, Math.round((Number(scene.targetWords) || 900) - countWords(accepted))));
+        const sr = await callAI(buildSalvageContinuePrompt({ text: accepted, scene, remaining }), { maxTokens: Math.min(6000, Math.ceil(remaining * 2.2)), temperature: 0.55, modelOverride: deps.fallbackModel || route.model, systemPrompt: SCENE_SYSTEM_PROMPT, frequency_penalty: 0.08, presence_penalty: 0.04, streaming: false });
         let add = formatParagraphs(stripForeign(stripSceneLeaks(stripThinkingOutput(String(sr && sr.text || ''))))).trim();
         if (add) add = dropRepeatedParagraphs(accepted, add).trim();
         if (add && degenerationCheck(add).bad) { const sv2 = salvageBeforeDegeneration(add); add = countWords(sv2) >= 120 && !degenerationCheck(sv2).bad ? sv2 : ''; }
@@ -4833,7 +4858,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
     /* V14.7.53: cảnh nóng chưa tới cao trào/dư âm → MỘT lượt viết tiếp tại chỗ (không viết lại cả scene) thay vì để scene sau nhảy giờ. */
     if (deps.hotSceneFinish !== false && accepted && (route.nsfw || isHotSceneDef(scene)) && hotActOpen(accepted) && timeLeft() > minSceneMs) {
       try {
-        const fr = await callAI(buildHotFinishPrompt({ text: accepted, scene }), { maxTokens: 1700, temperature: 0.7, modelOverride: route.model, systemPrompt: SCENE_SYSTEM_PROMPT, frequency_penalty: 0.22, presence_penalty: 0.18, streaming: false });
+        const fr = await callAI(buildHotFinishPrompt({ text: accepted, scene }), { maxTokens: 4000, temperature: 0.7, modelOverride: route.model, systemPrompt: SCENE_SYSTEM_PROMPT, frequency_penalty: 0.22, presence_penalty: 0.18, streaming: false });
         let add = formatParagraphs(stripForeign(stripSceneLeaks(stripThinkingOutput(String(fr && fr.text || ''))))).trim();
         if (add) add = dropRepeatedParagraphs(accepted, add).trim();
         if (countWords(add) >= 120 && !degenerationCheck(add).bad && !isAssistantNotePara(add.split('\n')[0])) { accepted = accepted + '\n\n' + add; pushSceneWarn(scene.id + ': cảnh nóng đang dở → đã viết tiếp tới cao trào/dư âm (+' + countWords(add) + ' từ)'); sceneMetric.hotFinished = true; }
@@ -4880,7 +4905,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
         if (room < 120 || timeLeft() < minTopUpMs / 2) break;
         try {
           const sceneObj = graph.scenes[gr.si] || {};
-          const pr = await callAI(buildSceneFixPrompt({ scene: sceneObj, text: pieces[pi], errors: [beatMissingError(gr.ns.map(n => itemsAll[n - 1]))], maxAdd: room, profile: sceneProfileBlock(st, sceneObj, chapterContract.allowedCharacters) }), { maxTokens: 1500, temperature: 0.3, modelOverride: lastRoute.model, streaming: false });
+          const pr = await callAI(buildSceneFixPrompt({ scene: sceneObj, text: pieces[pi], errors: [beatMissingError(gr.ns.map(n => itemsAll[n - 1]))], maxAdd: room, profile: sceneProfileBlock(st, sceneObj, chapterContract.allowedCharacters) }), { maxTokens: 3000, temperature: 0.3, modelOverride: lastRoute.model, streaming: false });
           const fx = applySceneFixInserts(pieces[pi], stripThinkingOutput(String(pr && pr.text || '')), room);
           if (!fx.ok) { pushSceneWarn((sceneObj.id || 'scene') + ': chèn sự kiện thiếu không thành: ' + fx.reason); continue; }
           const chk3 = checkSceneQuality(fx.text, sceneObj, { contract: chapterContract });
@@ -4911,7 +4936,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
     if (!needLen && !needBeats) break;
     if (timeLeft() < minTopUpMs) { timedOut = true; break; }
     if (needBeats) completionAttempts++;
-    const needWords = needLen ? Math.min(1800, goal - wc) : Math.min(700, Math.max(350, limits.maxAccept - wc - 150));
+    const needWords = needLen ? Math.min(3200, goal - wc) : Math.min(1200, Math.max(350, limits.maxAccept - wc - 150));
     const topUpPrompt = buildAdaptiveSceneTopUpPrompt({
       state: st, currentWords: wc, needWords, missingBeats: needBeats ? miss : null, completeOnly: !needLen, chapterGoal: graph.chapterGoal,
       endingAnchor: graph.endingAnchor, previousTail: text.slice(-2400),
@@ -4922,7 +4947,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
     topUpAttempts++;
     try {
       const r = await callAI(topUpPrompt, {
-        maxTokens: Math.min(4200, Math.max(1800, Math.ceil(needWords * 2.1) + 450)),
+        maxTokens: Math.min(7500, Math.max(2500, Math.ceil(needWords * 2.1) + 450)),
         temperature: lastRoute.nsfw ? 0.76 : 0.70, modelOverride: lastRoute.model,
         frequency_penalty: 0.22, presence_penalty: 0.18, streaming: false
       });
@@ -10948,7 +10973,7 @@ async function rewriteWholeDraft(chapter, review, chapterNumber, plan, contextSu
   if(!fit.fits) return {ok:false,reason:"chương "+oldWc+" từ (≈"+fit.est+" token) quá dài để AI viết lại cả chương trong giới hạn "+fit.cap+" token — bỏ qua, chỉ dùng vá cục bộ"};
   const prompt=buildRewritePrompt({chapterNumber,storyControl:storyControlPrompt(state),characterLock:characterLockPrompt(state.mainCharProfile,lockCharsForText(state,chapter.text),true),contract:plan,contractLabel:"OUTLINE/CONTRACT",context:contextSummary,review,draft:chapter.text,prevEnding:((state.chapters[chapterNumber-2]||{}).text||"").slice(-1500)});
   try{
-    const r=await callAI(prompt,{maxTokens:AI_MAX_OUTPUT_TOKENS,temperature:0.55,modelOverride:chapter.modelUsed||state.model});
+    const r=await callAI(prompt,{maxTokens:WHOLE_REWRITE_TOKENS,temperature:0.55,modelOverride:chapter.modelUsed||state.model});
     let text=String(r.text||"").trim().replace(/^\s*(?:TIÊU ĐỀ|TITLE)\s*:\s*[^\n]+\n+/i,"").replace(/^\s*NỘI DUNG\s*:\s*/i,"").trim();
     text=formatParagraphs(dedupeRepeatedScene(stripForeign(stripThinkingOutput(text))));
     const cap=trimToWordLimit(text,chapterWordLimits().hardMax);

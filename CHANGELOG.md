@@ -1,5 +1,20 @@
 # CHANGELOG — Xưởng Truyện AI
 
+## [V14.7.59] — Giới hạn tổng quát nâng theo yêu cầu người dùng (đã đồng bộ, đã sửa test)
+- **Bối cảnh:** người dùng tự chỉnh bản V14.7.58 cho GLM 5.3 Flash (`long18plus`): thiếu thư mục `netlify/` (server vẫn dùng giới hạn cũ), không đổi `?v=`, 4 test FAIL (V14.5.2, V12.31.2, V12.32.13, V13). Bản này áp lại các giới hạn TỔNG QUÁT trên nền V14.7.58 đầy đủ.
+- **Đã nâng (tổng quát):** `AI_MAX_OUTPUT_TOKENS` 7800 → 18000 (trần chung của mọi lệnh gọi); trần `targetWords` mỗi scene 2200 → 3800; `maxTokens` scene chính 3600 → 8000; scene bị cắt sau sụp: `remaining` 1300 → 2500, `maxTokens` 3200 → 6000; vá scene theo beat 1500 → 3000; bù từ: `needWords` 1800/700 → 3200/1200, `maxTokens` 4200 → 7500; scene bỏ dở ở đầu chương: trần 3800 và hệ số 0,5.
+- **Cố ý KHÔNG đổi (giá trị riêng cho cảnh nóng):** mức tối thiểu `targetWords` cảnh nóng (1100) và `maxTokens` của bước Hot Finish (1700).
+- **Sửa thêm (lỗi do việc nâng trần):** (1) hằng mới `WHOLE_REWRITE_TOKENS = 7800` giữ trần cũ cho viết lại/mở rộng CẢ chương trong một lệnh (client + worker) và bước thử lại của hậu kỳ/kế hoạch (`callExtract`); nếu không, trần 18000 làm thang thử lại hậu kỳ thành 5000→10000→18000, `wholeRewriteFits` cho phép viết lại cả chương dài trong một lệnh (dễ sụp), và có thể gây lỗi 400 nếu provider chỉ cho ~8192; (2) ngưỡng thời gian để bắt đầu scene: `max(70s, 45ms × targetWords)` (tối đa 240s), vì scene dài đến 3800 từ cần hơn 70s; scene ≤~1550 từ vẫn 70s.
+- **Test:** sửa 4 test cũ theo số mới (V12.31.2, V12.32.13, V13, V14.5.2 chạy lại PASS); thêm `v14_7_59_raised_limits`. Đã chạy `sync-shared` (client và worker cùng một bản core) và nâng `?v=` lên 14.7.59.
+- **CHƯA kiểm:** giới hạn output thật của GLM 5.3 Flash trên AnonRouter (chú thích gốc ghi ~8192; nếu API báo 400 về `max_tokens`, hạ `AI_MAX_OUTPUT_TOKENS` về 8000 trong `shared/core.js` rồi chạy `node scripts/sync-shared.js`); scene dài 3800 từ có thể sụp (log trước đây: GLM/Gemma sụp ở khoảng 750–1400 từ); model thinking tính cả token suy nghĩ vào `max_tokens`.
+
+## [V14.7.58] — Nối thoại KIỂU NGOẶC KÉP bị cắt giữa chừng
+- **Hiện tượng:** chương dùng ngoặc kép bị cắt một lời thoại thành nhiều đoạn (`"Đồ chó canh cửa… thế hả?` / `Áo gì mà rách rưới…!"`). V14.7.56 chỉ xử lý kiểu gạch đầu dòng "—", nên các chỗ này không được sửa (đã ghi rõ ở changelog 56 là "chưa xử lý").
+- **Sửa:** `joinOpenQuotes` (chạy trong `cleanModelArtifacts`): đoạn mở ngoặc mà chưa đóng được nối với tối đa 2 đoạn sau cho tới khi ngoặc đóng. Không nối khi: đoạn sau tự mở ngoặc/gạch mới (quy ước nhiều đoạn), đoạn sau >70 từ, tổng >130 từ, phần kể sau ngoặc đóng >24 từ, hoặc ngoặc bị hỏng (`""`).
+- **Kiểm trên chương thật của người dùng:** 4aa2f818 146→139 đoạn; 7 chương khác cũng giảm vài đoạn. Đã xem lại các chỗ nối; 1 ca nối nhầm (ngoặc nguồn bị hỏng + đoạn kể dài) đã chặn bằng điều kiện trên.
+- **Test:** `v14_7_58_quote_dialogue`.
+- **Giới hạn:** chương đã lưu không tự sửa, chỉ áp cho chương viết sau. Không nối được trường hợp thoại cùng người nói bị tách sau lời dẫn (`"A." Hắn nói.` / `"B."`) — vì không phân biệt được với người nói khác. Chưa kiểm với model thật.
+
 ## [V14.7.57] — Gạch "–", thoại lắp bắp bị mất dấu, đoạn suy biến không dấu câu
 - **Hiện tượng (chương người dùng gửi):** (1) nửa sau chương dùng gạch ngắn "–" thay "—" nên bản V14.7.56 không ghép được thoại bị tách; (2) thoại lắp bắp bị thành dấu chấm: "Anh. anh dám. ưm. dám làm càn thế.", "Bùi Lạc. anh Bùi Lạc.!"; (3) 4 đoạn liên tiếp (dòng 83–89) vô nghĩa và không có dấu câu cuối — model bắt đầu sụp nhưng không đủ dấu hiệu để bộ kiểm suy biến cũ bắt.
 - **Sửa:** (1) `normalizeDialogueDash`: gạch "–" ở ĐẦU dòng → "—" (gạch giữa dòng như "14:00 – 17:00" không đổi); (2) `fixDialogueStutter`: trong đoạn thoại, "từ ngắn. chữ thường" → "từ ngắn… chữ thường", bỏ ".!" ".?"; văn kể và chữ hoa sau dấu chấm không đụng; (3) `unpunctRunMax`: ≥3 đoạn liên tiếp (≥7 từ) không có dấu câu cuối → `degenerationCheck` báo hỏng, `salvageBeforeDegeneration` cắt từ đoạn đầu cụm; (4) thêm vài động từ lời dẫn (chộp, nắm, bóp, gỡ, bước…) và "Giọng …" viết hoa cho bộ ghép thoại.

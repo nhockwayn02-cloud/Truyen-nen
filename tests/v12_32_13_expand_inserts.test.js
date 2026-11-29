@@ -2,16 +2,16 @@
 const fs=require('fs'),vm=require('vm'),path=require('path'),assert=require('assert');
 const core=fs.readFileSync(path.join(__dirname,'../shared/core.js'),'utf8');
 const sb={console};vm.createContext(sb);
-vm.runInContext(core+'\n;Object.assign(this,{AI_MAX_OUTPUT_TOKENS,wholeRewriteFits,expandMaxTokens,buildExpandInsertPrompt,parseInsertBlocks,applyExpandInserts,acceptExpandInserts,applyChapterPatches,countWords});',sb);
-const {AI_MAX_OUTPUT_TOKENS,wholeRewriteFits,expandMaxTokens,buildExpandInsertPrompt,parseInsertBlocks,applyExpandInserts,acceptExpandInserts,applyChapterPatches,countWords}=sb;
+vm.runInContext(core+'\n;Object.assign(this,{AI_MAX_OUTPUT_TOKENS,WHOLE_REWRITE_TOKENS,wholeRewriteFits,expandMaxTokens,buildExpandInsertPrompt,parseInsertBlocks,applyExpandInserts,acceptExpandInserts,applyChapterPatches,countWords});',sb);
+const {AI_MAX_OUTPUT_TOKENS,WHOLE_REWRITE_TOKENS,wholeRewriteFits,expandMaxTokens,buildExpandInsertPrompt,parseInsertBlocks,applyExpandInserts,acceptExpandInserts,applyChapterPatches,countWords}=sb;
 
 // ---- trần output & ước lượng ----
-assert.strictEqual(AI_MAX_OUTPUT_TOKENS,7800);
+assert.strictEqual(AI_MAX_OUTPUT_TOKENS,18000); assert.strictEqual(WHOLE_REWRITE_TOKENS,7800);   // V14.7.59: trần chung nâng, trần viết lại/mở rộng cả chương giữ 7800
 const mk=n=>Array.from({length:n},(_,i)=>'Câu số '+i+' trong đoạn văn kể chuyện về Bùi Lạc và Mỹ Duyên ở tòa nhà Vĩnh Phát.').join(' ');
 assert.strictEqual(wholeRewriteFits(mk(150)).fits,true,'chương ngắn (~2000 từ) vừa trần');
 const big=wholeRewriteFits(Array.from({length:5309},()=>'từ').join(' ')+' '+'a'.repeat(5309*4));
 assert.strictEqual(big.fits,false,'chương ~5300 từ KHÔNG vừa trần → không viết lại cả chương');
-assert(expandMaxTokens(1000)<=AI_MAX_OUTPUT_TOKENS && expandMaxTokens(1000)>=3000 && expandMaxTokens(0)===1500 && expandMaxTokens(99999)===AI_MAX_OUTPUT_TOKENS);
+assert(expandMaxTokens(1000)<=WHOLE_REWRITE_TOKENS && expandMaxTokens(1000)>=3000 && expandMaxTokens(0)===1500 && expandMaxTokens(99999)===WHOLE_REWRITE_TOKENS);
 
 // ---- prompt ----
 const P=buildExpandInsertPrompt({text:'BẢN-X',wc:2500,goal:3000,target:3200,maxWords:3800,directive:'D',hint:'H',closing:'KẾT',style:'STYLE'});
