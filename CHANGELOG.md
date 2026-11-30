@@ -1,5 +1,12 @@
 # CHANGELOG — Xưởng Truyện AI
 
+## [V14.7.61] — Sơ đồ quan hệ nhân vật: nối được tên gọi tắt, không im lặng bỏ quan hệ
+- **Nền:** bản V14.7.60 của người dùng (giới hạn tổng quát đã nâng; giá trị cảnh nóng riêng của người dùng GIỮ NGUYÊN: `targetWords` tối thiểu cảnh nóng 2000, Hot Finish `maxTokens` 4000). Không đụng `shared/core.js`, nên không cần sync.
+- **Hiện tượng:** quan hệ ghi ở "Quan hệ chi tiết" không hiện thành đường nối trong 🕸️ Sơ đồ quan hệ nhân vật. Nguyên nhân: sơ đồ so tên bằng `Set.has` chính xác, nên "bùi lạc", "Lạc", "Mai Anh" (danh sách ghi "Trần Mai Anh"), "Bùi Lạc (bảo vệ)", thừa/thiếu dấu cách… đều bị bỏ IM LẶNG. Tên do AI tự quét ra thường lệch kiểu này.
+- **Sửa (`app/client.js`):** `resolveRelTarget` khớp theo từ (bỏ dấu/hoa thường/dấu cách/chú thích trong ngoặc, alias, tên gọi tắt như "Thu Hà" → "Đặng Thu Hà", "NVC/Nhân vật chính"); trùng nhiều người thì báo mơ hồ chứ không nối bừa. `buildRelationshipGraphModel` gộp hai chiều thành một đường (giữ cả hai nhãn, nhãn tối đa 40 ký tự, rê chuột hiện đủ), không vẽ trùng NV chính khi NV chính cũng nằm trong danh sách; truyện đông nhân vật dùng hai vòng. Sơ đồ liệt kê "N quan hệ chưa nối được" kèm tên cần sửa. Ô "Với nhân vật..." có danh sách gợi ý tên (`datalist`).
+- **Test:** `v14_7_61_relationship_graph` (21 ca, gồm kiểm giữ nguyên giá trị cảnh nóng của người dùng).
+- **Giới hạn:** chỉ sửa hiển thị sơ đồ; không tự sửa tên đã lưu trong hồ sơ. Chưa kiểm trên trình duyệt/iPhone Safari thật; chỉ kiểm bằng mô phỏng dữ liệu giả.
+
 ## [V14.7.59] — Giới hạn tổng quát nâng theo yêu cầu người dùng (đã đồng bộ, đã sửa test)
 - **Bối cảnh:** người dùng tự chỉnh bản V14.7.58 cho GLM 5.3 Flash (`long18plus`): thiếu thư mục `netlify/` (server vẫn dùng giới hạn cũ), không đổi `?v=`, 4 test FAIL (V14.5.2, V12.31.2, V12.32.13, V13). Bản này áp lại các giới hạn TỔNG QUÁT trên nền V14.7.58 đầy đủ.
 - **Đã nâng (tổng quát):** `AI_MAX_OUTPUT_TOKENS` 7800 → 18000 (trần chung của mọi lệnh gọi); trần `targetWords` mỗi scene 2200 → 3800; `maxTokens` scene chính 3600 → 8000; scene bị cắt sau sụp: `remaining` 1300 → 2500, `maxTokens` 3200 → 6000; vá scene theo beat 1500 → 3000; bù từ: `needWords` 1800/700 → 3200/1200, `maxTokens` 4200 → 7500; scene bỏ dở ở đầu chương: trần 3800 và hệ số 0,5.

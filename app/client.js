@@ -8335,9 +8335,14 @@ function renderCharacterStats(){
   $ID("statStale").textContent = state.characters.filter(c=> c.lastAppearance!=null && (lastCh - c.lastAppearance) > 5 && !c.dead).length;
   $ID("statDead").textContent = state.characters.filter(c=> c.dead).length;
 }
+function relNameDatalistHtml(){
+  const mc = (state.mainCharProfile && state.mainCharProfile.name) ? [state.mainCharProfile.name] : [];
+  const names = mc.concat((state.characters||[]).map(c=>c&&c.name).filter(Boolean));
+  return '<datalist id="relNameList">'+Array.from(new Set(names)).map(n=>'<option value="'+escapeHtml(n)+'"></option>').join("")+'</datalist>';
+}
 function relationshipRowHtml(charIdx, relIdx, rel){
   return '<div class="rel-item">'
-    + '<input type="text" data-rel-field="withName" data-char="'+charIdx+'" data-rel="'+relIdx+'" value="'+escapeHtml(rel.withName||"")+'" placeholder="Với nhân vật...">'
+    + '<input type="text" data-rel-field="withName" data-char="'+charIdx+'" data-rel="'+relIdx+'" value="'+escapeHtml(rel.withName||"")+'" list="relNameList" placeholder="Với nhân vật...">'
     + '<div class="row3" style="margin-top:4px;">'
       + '<input type="text" data-rel-field="trust" data-char="'+charIdx+'" data-rel="'+relIdx+'" value="'+escapeHtml(rel.trust||"")+'" placeholder="Tin">'
       + '<input type="text" data-rel-field="respect" data-char="'+charIdx+'" data-rel="'+relIdx+'" value="'+escapeHtml(rel.respect||"")+'" placeholder="Tôn trọng">'
@@ -8406,7 +8411,7 @@ function charDetailHtml(c, idx){
   html += adultFields.map(([f,label])=>
     '<textarea data-char-field="'+f+'" data-char="'+idx+'" rows="2" placeholder="'+label+'" style="border-color:rgba(226,88,77,.35);">'+escapeHtml(c[f]||"")+'</textarea>'
   ).join("");
-  html += '<div style="font-size:11px;color:var(--ink-dim);margin-top:4px;">Quan hệ chi tiết:</div>';
+  html += '<div style="font-size:11px;color:var(--ink-dim);margin-top:4px;">Quan hệ chi tiết: <span class="hint">(chọn tên từ gợi ý để sơ đồ nối được)</span></div>';
   html += (c.relationships||[]).map((r,ri)=>relationshipRowHtml(idx,ri,r)).join("");
   html += '<button class="btn btn-ghost btn-sm" data-add-rel="'+idx+'" style="margin-top:4px;">＋ Thêm quan hệ</button>';
   html += '<div class="char-actions">'
@@ -8461,7 +8466,7 @@ function renderCharactersCore(){
         + '<div class="toggle-row"><span>🔒 Khóa</span><label class="switch"><input type="checkbox" data-char-lock="'+idx+'" '+(c.locked?'checked':'')+'><span class="slider-tg"></span></label></div>'
         + '<div class="toggle-row"><span>💀 Đã chết</span><label class="switch"><input type="checkbox" data-char-dead="'+idx+'" '+(c.dead?'checked':'')+'><span class="slider-tg"></span></label></div>'
         + charDetailHtml(c, idx) + '</div></div>';
-  }).join("");
+  }).join("") + relNameDatalistHtml();
 
   charList.querySelectorAll("[data-char-toggle]").forEach(el=>{
     el.addEventListener("click", ()=>{
@@ -8563,44 +8568,95 @@ function saveCharacterFromDom(idx){
 }
 
 /* ========== SƠ ĐỒ QUAN HỆ NHÂN VẬT (SVG) ========== */
-function buildRelationshipGraphSVG(){
-  const mcName = (state.mainCharProfile && state.mainCharProfile.name) ? state.mainCharProfile.name : "Nhân vật chính";
-  const chars = (state.characters || []).filter(c=>c.name);
-  // Node đầu tiên luôn là nhân vật chính, rồi tới các NV theo tier (major trước)
+// V14.7.61: khớp tên linh hoạt (hoa/thường, dấu, dấu cách, tên gọi tắt, chú thích trong ngoặc, alias),
+// gộp hai chiều, không vẽ trùng NV chính, liệt kê quan hệ chưa nối được thay vì bỏ im lặng.
+function relNameTokens(s){
+  return normalizeName(String(s||"").replace(/[\(\[\{（][^\)\]\}）]*[\)\]\}）]/g," ").replace(/[^\p{L}\p{N}\s]/gu," ")).split(" ").filter(Boolean);
+}
+function relIsMainRef(s){
+  const n = normalizeName(s);
+  return n==="nvc" || n==="main" || n==="main character" || /^nhan vat chinh\b/.test(n) || /\bnhan vat chinh$/.test(n);
+}
+function relTokensContain(hay, needle){
+  if(!needle.length || needle.length>hay.length) return false;
+  for(let i=0;i+needle.length<=hay.length;i++){
+    let ok=true; for(let j=0;j<needle.length;j++){ if(hay[i+j]!==needle[j]){ok=false;break;} }
+    if(ok) return true;
+  }
+  return false;
+}
+// nodes: [{key,name,isMC,aliases:[]}] -> {node} | {ambiguous:[names]} | {none:true}
+function resolveRelTarget(raw, nodes){
+  if(!String(raw||"").trim()) return {none:true};
+  const mc = nodes.find(n=>n.isMC);
+  if(relIsMainRef(raw) && mc) return {node:mc};
+  const t = relNameTokens(raw), tj = t.join(" ");
+  if(!t.length) return {none:true};
+  const names = n=>[n.name].concat(n.aliases||[]);
+  const exact = nodes.filter(n=>names(n).some(x=>relNameTokens(x).join(" ")===tj));
+  if(exact.length===1) return {node:exact[0]};
+  if(exact.length>1) return {ambiguous:exact.map(n=>n.name)};
+  const part = nodes.filter(n=>names(n).some(x=>{ const xt=relNameTokens(x); return relTokensContain(xt,t) || relTokensContain(t,xt); }));
+  if(part.length===1) return {node:part[0]};
+  if(part.length>1) return {ambiguous:part.map(n=>n.name)};
+  return {none:true};
+}
+function buildRelationshipGraphModel(st){
+  st = st || state;
+  const mcName = (st.mainCharProfile && st.mainCharProfile.name) ? st.mainCharProfile.name : "Nhân vật chính";
+  const mcKey = normalizeName(mcName);
+  const chars = (st.characters || []).filter(c=>c && c.name);
   const tierOrder = {major:0, important:1, supporting:2, minor:3, background:4};
   const sorted = chars.slice().sort((a,b)=>(tierOrder[a.tier]??5)-(tierOrder[b.tier]??5));
-  const nodes = [{name: mcName, isMC:true, tier:"major", dead:false}].concat(
-    sorted.map(c=>({name:c.name, isMC:false, tier:c.tier||"supporting", dead:!!c.dead}))
-  );
+  const nodes = [{key:mcKey, name:mcName, isMC:true, tier:"major", dead:false, aliases:(st.mainCharProfile&&st.mainCharProfile.aliases)||[], src:[]}];
+  const byKey = {}; byKey[mcKey]=nodes[0];
+  sorted.forEach(c=>{
+    const k = normalizeName(c.name);
+    if(byKey[k]){ byKey[k].src.push(c); return; } // trùng tên (kể cả NV chính nằm trong danh sách): gộp, không vẽ thêm nút
+    const n = {key:k, name:c.name, isMC:false, tier:c.tier||"supporting", dead:!!c.dead, aliases:Array.isArray(c.aliases)?c.aliases:[], src:[c]};
+    byKey[k]=n; nodes.push(n);
+  });
+  const pairs = new Map(), unresolved = [];
+  nodes.forEach(n=>n.src.forEach(c=>{
+    (c.relationships||[]).forEach(r=>{
+      if(!r || !String(r.withName||"").trim()) return;
+      const res = resolveRelTarget(r.withName, nodes);
+      if(!res.node){
+        unresolved.push({from:n.name, withName:String(r.withName), ambiguous:res.ambiguous||null});
+        return;
+      }
+      if(res.node===n) return;
+      const key = [n.key,res.node.key].sort().join("~~");
+      const label = String(r.stage || r.notes || r.trust || "").trim();
+      const e = pairs.get(key) || {a:n, b:res.node, labels:[], dirs:0};
+      if(label && !e.labels.includes(label)) e.labels.push(label);
+      e.dirs++; pairs.set(key,e);
+    });
+  }));
+  const edges = Array.from(pairs.values()).map(e=>({from:e.a.name, to:e.b.name, label:e.labels.join(" / "), both:e.dirs>1}));
+  return {nodes, edges, unresolved};
+}
+function buildRelationshipGraphSVG(){
+  const model = buildRelationshipGraphModel(state);
+  const nodes = model.nodes, edges = model.edges;
   if(nodes.length < 2){
     return '<div class="empty-note">Cần ít nhất 1 nhân vật để vẽ sơ đồ.</div>';
   }
-  const W = 520, H = 520, cx = W/2, cy = H/2, R = Math.min(W,H)/2 - 70;
+  const W = 560, H = 560, cx = W/2, cy = H/2;
   const pos = {};
-  nodes.forEach((n,i)=>{
-    if(i===0){ pos[n.name] = {x:cx, y:cy}; return; }
-    const ang = (2*Math.PI*(i-1))/Math.max(1,(nodes.length-1)) - Math.PI/2;
-    pos[n.name] = { x: cx + R*Math.cos(ang), y: cy + R*Math.sin(ang) };
-  });
+  const others = nodes.slice(1);
+  if(others.length<=12){
+    const R = Math.min(W,H)/2 - 70;
+    others.forEach((n,i)=>{ const ang=(2*Math.PI*i)/others.length - Math.PI/2; pos[n.name]={x:cx+R*Math.cos(ang), y:cy+R*Math.sin(ang)}; });
+  } else {
+    // nhiều nhân vật: hai vòng (vòng trong = major/important), tránh chồng nút
+    const inner = others.filter(n=>n.tier==="major"||n.tier==="important").slice(0,10);
+    const outer = others.filter(n=>!inner.includes(n));
+    inner.forEach((n,i)=>{ const ang=(2*Math.PI*i)/inner.length - Math.PI/2; pos[n.name]={x:cx+105*Math.cos(ang), y:cy+105*Math.sin(ang)}; });
+    outer.forEach((n,i)=>{ const ang=(2*Math.PI*i)/outer.length - Math.PI/2; pos[n.name]={x:cx+215*Math.cos(ang), y:cy+215*Math.sin(ang)}; });
+  }
+  pos[nodes[0].name] = {x:cx, y:cy};
   const tierColor = {major:"#e2584d", important:"#e0a83f", supporting:"#5b8cf0", minor:"#7a8599", background:"#4a5265"};
-  // Cạnh: quan hệ với NVC (relationshipWithMain đã lưu vào c.relationships với withName chứa "nhan vat chinh"),
-  // và quan hệ giữa các NV phụ với nhau (c.relationships[].withName khớp tên NV khác đang có trong danh sách).
-  const edges = [];
-  const nameSet = new Set(nodes.map(n=>n.name));
-  const seenPair = new Set();
-  chars.forEach(c=>{
-    (c.relationships||[]).forEach(r=>{
-      if(!r.withName) return;
-      let targetName = r.withName;
-      if(normalizeName(r.withName).includes("nhan vat chinh")) targetName = mcName;
-      if(!nameSet.has(targetName) || targetName === c.name) return;
-      const pairKey = [c.name, targetName].sort().join("~~");
-      if(seenPair.has(pairKey)) return; // tránh vẽ 2 lần nếu cả 2 phía đều ghi quan hệ
-      seenPair.add(pairKey);
-      const label = r.stage || r.notes || r.trust || "";
-      edges.push({ from: c.name, to: targetName, label: (label||"").slice(0,26) });
-    });
-  });
   const esc = (s)=>escapeHtml(String(s||""));
   let svg = '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;max-height:70vh;background:#0d0f14;border-radius:10px;">';
   svg += '<defs><marker id="rgArrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#666"/></marker></defs>';
@@ -8608,26 +8664,34 @@ function buildRelationshipGraphSVG(){
     const a = pos[e.from], b = pos[e.to];
     if(!a||!b) return;
     const mx = (a.x+b.x)/2, my = (a.y+b.y)/2;
-    svg += '<line x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'" stroke="#555" stroke-width="1.5" marker-end="url(#rgArrow)"/>';
-    if(e.label) svg += '<text x="'+mx+'" y="'+my+'" fill="#9aa4b8" font-size="9" text-anchor="middle" style="paint-order:stroke;stroke:#0d0f14;stroke-width:3px;">'+esc(e.label)+'</text>';
+    svg += '<line x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'" stroke="'+(e.both?"#8a7a4a":"#555")+'" stroke-width="'+(e.both?2:1.5)+'"><title>'+esc(e.from+" ↔ "+e.to+(e.label?": "+e.label:""))+'</title></line>';
+    const lab = e.label.length>40 ? e.label.slice(0,39)+"…" : e.label;
+    if(lab) svg += '<text x="'+mx+'" y="'+my+'" fill="#9aa4b8" font-size="9" text-anchor="middle" style="paint-order:stroke;stroke:#0d0f14;stroke-width:3px;">'+esc(lab)+'</text>';
   });
   nodes.forEach(n=>{
-    const p = pos[n.name];
+    const p = pos[n.name]; if(!p) return;
     const color = n.isMC ? "#c9a24b" : (tierColor[n.tier] || "#5b8cf0");
-    const rNode = n.isMC ? 30 : 24;
+    const rNode = n.isMC ? 30 : 22;
     svg += '<circle cx="'+p.x+'" cy="'+p.y+'" r="'+rNode+'" fill="'+color+'" opacity="'+(n.dead?0.35:0.92)+'" stroke="#0d0f14" stroke-width="2"/>';
     const label = n.name.length > 10 ? n.name.slice(0,9)+"…" : n.name;
     svg += '<text x="'+p.x+'" y="'+(p.y+rNode+13)+'" fill="#e8ecf4" font-size="11" text-anchor="middle" font-weight="'+(n.isMC?"700":"400")+'">'+esc(label)+(n.dead?" 💀":"")+'</text>';
   });
   svg += '</svg>';
+  let warn = '';
+  if(!edges.length && !model.unresolved.length) warn = '<div class="hint" style="margin-top:6px;">⚠ Chưa có quan hệ nào được ghi nhận giữa các nhân vật — hãy bấm "🔄 Rescan" hoặc chạy quét NV sau khi viết thêm chương.</div>';
+  if(model.unresolved.length){
+    warn += '<div class="hint" style="margin-top:8px;color:var(--amber,#e0a83f);">⚠ '+model.unresolved.length+' quan hệ CHƯA nối được vào sơ đồ (sửa lại tên ở ô "Với nhân vật..."):<ul style="margin:4px 0 0 16px;padding:0;">'
+      + model.unresolved.slice(0,12).map(u=>'<li>'+esc(u.from)+' → «'+esc(u.withName)+'» '+(u.ambiguous?'(trùng nhiều người: '+esc(u.ambiguous.join(", "))+')':'(không tìm thấy nhân vật này)')+'</li>').join("")
+      + (model.unresolved.length>12?'<li>… và '+(model.unresolved.length-12)+' mục khác</li>':'')
+      + '</ul></div>';
+  }
   const legend = '<div class="hint" style="margin-top:8px;">'
     + '<span style="color:#c9a24b;">● NV chính</span> &nbsp; '
     + '<span style="color:#e2584d;">● Major</span> &nbsp; '
     + '<span style="color:#e0a83f;">● Important</span> &nbsp; '
     + '<span style="color:#5b8cf0;">● Supporting</span> &nbsp; '
     + '<span style="color:#7a8599;">● Minor/Background</span>'
-    + '</div>'
-    + (edges.length ? '' : '<div class="hint" style="margin-top:6px;">⚠ Chưa có quan hệ nào được ghi nhận giữa các nhân vật — hãy bấm "🔄 Rescan" hoặc chạy quét NV sau khi viết thêm chương.</div>');
+    + '</div>' + warn;
   return svg + legend;
 }
 function openRelationshipGraph(){
