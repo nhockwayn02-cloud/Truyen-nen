@@ -61,6 +61,7 @@ const dir = __dirname; const suites = [
   ["V14.7.58 Nối thoại ngoặc kép bị cắt giữa chừng", process.execPath, ["v14_7_58_quote_dialogue.test.js"]],
   ["V14.7.59 Giới hạn tổng quát nâng (trần 18000, scene 3800) + giữ trần an toàn", process.execPath, ["v14_7_59_raised_limits.test.js"]],
   ["V14.7.61 sơ đồ quan hệ: khớp tên linh hoạt, gộp hai chiều, báo quan hệ chưa nối", process.execPath, ["v14_7_61_relationship_graph.test.js"]],
+  ["V14.7.62 quét quan hệ nhân vật: prompt bắt buộc, lượt nhỏ, fallback, nút toàn truyện", process.execPath, ["v14_7_62_relationship_scan.test.js"]],
   ["V14.7.45 Giới thiệu nhân vật giảm dần + hồ sơ vắng mặt", process.execPath, ["v14_7_45_intro_taper.test.js"]],
   ["V14.7.44 AI điền hồ sơ nhân vật còn trống", process.execPath, ["v14_7_44_char_fill.test.js"]],
   ["V14.7.43 Văn lan man (câu lê thê, giọng bản tin)", process.execPath, ["v14_7_43_runon_drift.test.js"]],

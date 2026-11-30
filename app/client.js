@@ -9366,6 +9366,7 @@ function mergeCharacterUpdate(update, chapterNumber, sourceText){
   if(Array.isArray(update.relationships)){
     update.relationships.forEach(ru=>{
       if(!ru || !ru.withName) return;
+      { const cn2 = canonicalRelName(ru.withName, c.name); if(cn2===null) return; ru.withName = cn2; } /* V14.7.62: chuẩn hóa tên đối phương, bỏ quan hệ với chính mình */
       let rel = c.relationships.find(r=>normalizeName(r.withName)===normalizeName(ru.withName));
       if(!rel){ rel = newRelationship({withName: ru.withName}); c.relationships.push(rel); }
       const _ag2=profileAgeNum(c,null), _minor2=(_ag2!==null && _ag2<18);
@@ -9429,7 +9430,7 @@ const CHAR_JSON_FORMAT_HINT = [
   '- Chỉ dùng explicitCoreChange=true khi có thay đổi cốt lõi xảy ra thật trong truyện và changeEvidence phải nêu bằng chứng cụ thể; nếu không thì KHÔNG đổi hồ sơ gốc.',
   '- Nếu một trường không có thông tin MỚI/thay đổi thật sự trong chương này → để trống ("") hoặc bỏ qua trường đó, ĐỪNG bịa hay đoán để điền cho đủ.',
   '- Không được suy đoán cảm xúc/kiến thức/bí mật nếu chương không có bằng chứng — thà bỏ trống còn hơn đoán sai.',
-  '- "relationships" chỉ liệt kê quan hệ CÓ diễn biến/xuất hiện trong chương này, không cần liệt kê lại toàn bộ mạng lưới quan hệ cũ.',
+  '- "relationships": nếu từ 2 NV trở lên (kể cả nhân vật chính) CÙNG xuất hiện, đối thoại hoặc tác động lẫn nhau trong phần này, BẮT BUỘC ghi mỗi quan hệ đó (withName = ĐÚNG tên trong danh sách "Tên NV đã có"; với nhân vật chính dùng relationshipWithMain). Trong notes chỉ ghi diễn biến MỚI của chương, không lặp lại thông tin cũ. Không có tương tác với NV nào thì để [].',
   '- NV chỉ thoáng qua vẫn nên ghi nhận (tier: background/minor) để không bỏ sót, nhưng đừng bịa thêm chi tiết cho họ nếu chương không nói gì.'
 ].join('\n');
 async function updateCharactersIncremental(text, chapterNumber, silent){
@@ -9449,7 +9450,7 @@ async function updateCharactersIncremental(text, chapterNumber, silent){
     chunks.push(text.slice(pos,end)); if(end>=text.length) break; pos=Math.max(pos+1,end-overlap);
   }
   const mcName=(state.mainCharProfile&&state.mainCharProfile.name)||"";
-  let nNew=0,nUpd=0,failed=0,repaired=0; const newCharNames=[];
+  let nNew=0,nUpd=0,failed=0,repaired=0,relPairSeen=0; const newCharNames=[];
   const nameList=state.characters.slice(0,100).map(c=>{
     const locked=c.coreLocked!==false;
     let line="- "+c.name+(c.dead?" [ĐÃ CHẾT]":"")+(locked?" [KHÓA HỒ SƠ GỐC]":" [MỞ KHÓA: được cập nhật ngoại hình/tính cách/mục tiêu]");
@@ -9486,9 +9487,14 @@ async function updateCharactersIncremental(text, chapterNumber, silent){
       }
       if(!Array.isArray(arr)){failed++;continue;}
       if(wasRepair) repaired++;
+      arr.forEach(u=>{ if(u && Array.isArray(u.relationships)) relPairSeen += u.relationships.filter(x=>x && x.withName).length; });
       arr.forEach(u=>{const r=mergeCharacterUpdate(u,chapterNumber,chunks[i]);if(r&&r.isNewChar){nNew++; newCharNames.push(r.name);}else if(r)nUpd++;});
     }catch(err){failed++;}
   }
+  /* V14.7.62: model hay bỏ trống "relationships" (nằm cuối một JSON rất dài). Nếu lượt chính không trả quan hệ cặp nào
+     mà truyện có >=2 nhân vật → chạy 1 lượt NHỎ chỉ trích quan hệ (không tạo NV mới, không đụng hồ sơ khác). */
+  let relFallback=null;
+  if(!relPairSeen && (state.characters||[]).length>=2 && failed<chunks.length){ try{ relFallback=await updateRelationshipsIncremental(text,chapterNumber,true); }catch(_){} }
   // V14.7.46: nhân vật MỚI xuất hiện → dựng nốt hồ sơ trống (tuổi/giới tính/ngoại hình…) để chương sau có neo mô tả. Tắt được bằng công tắc.
   let autoFilled=[]; if(newCharNames.length){ try{ autoFilled=await autoFillNewCharacters(newCharNames); }catch(_){} }
   // Character rescan does not synchronize Long-term Memory. Keep its sync cursor unchanged.
@@ -9496,6 +9502,120 @@ async function updateCharactersIncremental(text, chapterNumber, silent){
   if(!silent) setStatus(failed?"⚠ NV ch"+chapterNumber+": "+nNew+" mới, "+nUpd+" cập nhật, "+failed+" lô lỗi." : "NV ch"+chapterNumber+": +"+nNew+" mới, "+nUpd+" cập nhật"+(repaired?"; đã cứu JSON ở "+repaired+" lô.":"."),false);
   return {ok:failed<chunks.length,nNew,nUpd,failed,chunks:chunks.length,repaired};
 }
+/* ========== V14.7.62: QUÉT QUAN HỆ NHÂN VẬT (lượt nhỏ, không đụng hồ sơ khác) ========== */
+function canonicalRelName(raw, selfName){
+  try{
+    const nodes = buildRelationshipGraphModel(state).nodes;
+    const res = resolveRelTarget(raw, nodes);
+    if(res.node){
+      if(normalizeName(res.node.name)===normalizeName(selfName)) return null; // quan hệ với chính mình
+      return res.node.isMC ? "Nhân vật chính" : res.node.name;
+    }
+  }catch(_){}
+  return String(raw||"").trim();
+}
+const REL_APPLY_KEYS = ["stage","trust","respect","affection","attraction","suspicion","tension","boundaries"];
+// items: [{a,b,stage,trust,...,notes}] -> {added, updated, skipped}. Chỉ ghi giữa NV ĐÃ CÓ; không tạo NV mới.
+function applyRelationshipUpdates(items, chapterNumber){
+  let added=0, updated=0, skipped=0;
+  const nodes = buildRelationshipGraphModel(state).nodes;
+  (Array.isArray(items)?items:[]).forEach(it=>{
+    if(!it || !it.a || !it.b){ skipped++; return; }
+    const ra = resolveRelTarget(it.a, nodes), rb = resolveRelTarget(it.b, nodes);
+    if(!ra.node || !rb.node || ra.node===rb.node){ skipped++; return; }
+    // lưu ở NV không phải NV chính; nếu cả hai đều là NV thường thì lưu ở "a"
+    const owner = ra.node.isMC ? rb.node : ra.node;
+    const other = ra.node.isMC ? ra.node : rb.node;
+    const target = other.isMC ? "Nhân vật chính" : other.name;
+    const c = owner.src && owner.src[0]; if(!c){ skipped++; return; }
+    if(!Array.isArray(c.relationships)) c.relationships = [];
+    let rel = c.relationships.find(r=>r && (other.isMC ? normalizeName(r.withName).includes("nhan vat chinh") || normalizeName(r.withName)===normalizeName(other.name) : normalizeName(r.withName)===normalizeName(target)));
+    const isNew = !rel;
+    if(!rel){ rel = newRelationship({withName: target}); c.relationships.push(rel); }
+    const ag = profileAgeNum(c, null), minor = (ag!==null && ag<18);
+    let touched = false;
+    REL_APPLY_KEYS.forEach(k=>{
+      const v = String(it[k]==null?"":it[k]).trim();
+      if(!v) return;
+      if(minor && (k==="attraction"||k==="boundaries")) return;
+      rel[k] = v; touched = true;
+    });
+    const note = String(it.notes||"").trim();
+    if(note){
+      const line = "Ch"+chapterNumber+": "+note;
+      rel.notes = rel.notes ? mergeTextSegments(rel.notes, line, 900) : line; touched = true;
+    }
+    if(!touched){ if(isNew) c.relationships.pop(); skipped++; return; }
+    if(isNew) added++; else updated++;
+  });
+  return {added, updated, skipped};
+}
+function relScanChunks(text){
+  const chunks=[]; const maxChars=12000, overlap=800; let pos=0;
+  while(pos<text.length){
+    let end=Math.min(text.length,pos+maxChars);
+    if(end<text.length){ const cut=text.lastIndexOf("\n",end); if(cut>pos+8000) end=cut; }
+    chunks.push(text.slice(pos,end)); if(end>=text.length) break; pos=Math.max(pos+1,end-overlap);
+  }
+  return chunks;
+}
+async function updateRelationshipsIncremental(text, chapterNumber, silent){
+  if(!text) return {ok:false, reason:"empty"};
+  const sourceChapter = state.chapters && state.chapters[Number(chapterNumber)-1];
+  if(sourceChapter && typeof isAcceptedStoryChapter==="function" && !isAcceptedStoryChapter(sourceChapter)){
+    if(!silent) setStatus("⚠ Chương chưa được chấp nhận — chưa quét quan hệ vào Canon.", false);
+    return {ok:false, reason:"chapter_not_accepted"};
+  }
+  const mcName = (state.mainCharProfile && state.mainCharProfile.name) || "";
+  const names = (state.characters||[]).map(c=>c && c.name).filter(Boolean);
+  if(!names.length) return {ok:true, added:0, updated:0, skipped:0, chunks:0};
+  const chunks = relScanChunks(text);
+  let added=0, updated=0, skipped=0, failed=0;
+  for(let i=0;i<chunks.length;i++){
+    const prompt = [
+      "QUÉT QUAN HỆ NHÂN VẬT SAU CHƯƠNG "+chapterNumber+" — PHẦN "+(i+1)+"/"+chunks.length+".",
+      "Danh sách nhân vật (CHỈ dùng đúng các tên này, không tạo thêm): "+names.join("; ")+(mcName?"; nhân vật chính: "+mcName:"")+".",
+      "Nhiệm vụ: với MỖI cặp nhân vật (kể cả nhân vật chính) có tương tác, đối thoại, đối đầu hoặc tác động lẫn nhau trong phần này, ghi 1 mục quan hệ. Cặp không tương tác thì KHÔNG ghi. Không bịa: mỗi mục phải có bằng chứng trong văn bản.",
+      "Trường: a, b = tên đúng trong danh sách; stage = tình trạng quan hệ hiện tại (ngắn); trust/respect/affection/attraction/suspicion/tension/boundaries chỉ điền khi chương thể hiện rõ; notes = diễn biến MỚI của chương, 1 câu.",
+      "NỘI DUNG:", chunks[i],
+      'Trả về DUY NHẤT một mảng JSON, không markdown: [{"a":"","b":"","stage":"","trust":"","respect":"","affection":"","attraction":"","suspicion":"","tension":"","boundaries":"","notes":""}]. Không có cặp nào thì trả [].'
+    ].join("\n\n");
+    try{
+      const r = await callAI(prompt, {maxTokens:3500, temperature:0.2});
+      let arr = safeJsonParse(r.text);
+      if(!Array.isArray(arr)){ const rep = repairTruncatedArray(r.text); if(rep.length) arr = rep; }
+      if(!Array.isArray(arr)){ failed++; continue; }
+      const x = applyRelationshipUpdates(arr, chapterNumber);
+      added += x.added; updated += x.updated; skipped += x.skipped;
+    }catch(err){ failed++; }
+  }
+  persist(); renderCharacters();
+  if(!silent) setStatus("Quan hệ ch"+chapterNumber+": +"+added+" mới, "+updated+" cập nhật"+(skipped?", bỏ qua "+skipped+" (tên không khớp/trống)":"")+(failed?", "+failed+" lô lỗi":"")+".", false);
+  return {ok: failed<chunks.length, added, updated, skipped, failed, chunks:chunks.length};
+}
+$ID("relScanBtn").addEventListener("click", async ()=>{
+  if(!state.chapters.length){ setStatus("Chưa có truyện.", false); return; }
+  if(generating){ setStatus("Đang bận, đợi xong rồi bấm lại.", true); return; }
+  if((state.characters||[]).length<1){ setStatus("Chưa có nhân vật để nối quan hệ.", false); return; }
+  setGenerating(true); setWriteProgress("write");
+  const total = state.chapters.length;
+  let okCount=0, skipCount=0, failCount=0, added=0, updated=0, stopped=false;
+  try{
+    for(let i=0;i<total;i++){
+      const cn=i+1;
+      setStatus("Đang quét quan hệ chương "+cn+"/"+total+"...", true);
+      const r = await updateRelationshipsIncremental(state.chapters[i].text, cn, true);
+      if(r && r.ok){ okCount++; added+=r.added||0; updated+=r.updated||0; }
+      else if(r && r.reason==="chapter_not_accepted") skipCount++;
+      else failCount++;
+      if(userStopRequested){ stopped=true; break; }
+    }
+    persist(); renderCharacters();
+    setStatus((stopped?"Đã dừng — ":"Đã quét xong — ")+okCount+"/"+total+" chương OK, +"+added+" quan hệ mới, "+updated+" cập nhật"+(skipCount?", "+skipCount+" chương chưa duyệt bị bỏ qua":"")+(failCount?", "+failCount+" chương lỗi":"")+".", false);
+  }catch(err){ setStatus("Lỗi: "+err.message, false); }
+  finally{ setGenerating(false); setWriteProgress(null); }
+});
+
 $ID("npcUpdateBtn").addEventListener("click", async ()=>{
   if(!state.chapters.length){ setStatus("Chưa có truyện.", false); return; }
   if(generating){ setStatus("Đang bận, đợi xong rồi bấm lại.", true); return; }

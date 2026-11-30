@@ -1,5 +1,18 @@
 # CHANGELOG — Xưởng Truyện AI
 
+## [V14.7.62] — Quét quan hệ nhân vật: sửa gốc rễ "model không trả quan hệ"
+- **Nền:** V14.7.61. Giá trị cảnh nóng của người dùng giữ nguyên (tối thiểu 2000, Hot Finish 4000). Không đụng `shared/core.js`.
+- **Hiện tượng (từ JSON thật của người dùng, 7 chương đã SYNCED):** cả 4 nhân vật gần như KHÔNG có quan hệ nào (1 dòng rỗng + 3 danh sách rỗng) dù đã viết nhiều chương → sơ đồ trống. Chương 1–4 còn cờ `NV`.
+- **Nguyên nhân:** bước cập nhật NV đặt `relationships` ở CUỐI một JSON rất dài và dặn "chỉ liệt kê quan hệ có diễn biến, thà bỏ trống" → model bỏ trống / bị cắt cụt.
+- **Sửa (`app/client.js`, `index.html`):**
+  1. Prompt NV: bắt buộc ghi quan hệ mỗi cặp NV cùng tương tác; tên đối phương phải đúng danh sách.
+  2. `updateRelationshipsIncremental` + `applyRelationshipUpdates`: lượt NHỎ (≤3500 token) chỉ trích quan hệ cặp (a, b, stage, trust…, notes), chỉ ghi giữa NV đã có (không tạo NV mới), không ghi đè giá trị cũ bằng rỗng, chuẩn hóa tên bằng bộ khớp của sơ đồ, NV <18 tuổi không ghi attraction/boundaries, bỏ qua chương chưa duyệt.
+  3. Tự chạy lượt nhỏ làm fallback khi lượt chính không trả quan hệ cặp nào mà truyện có ≥2 NV.
+  4. `canonicalRelName`: quan hệ do lượt chính ghi cũng được chuẩn hóa tên ("Bùi Lạc" → "Nhân vật chính", bỏ quan hệ với chính mình).
+  5. Nút mới **🕸️ Quét quan hệ toàn truyện** (cạnh Sơ đồ quan hệ): quét từng chương, chỉ thêm/cập nhật quan hệ, KHÔNG xóa thread/scene/tóm tắt.
+- **Test:** `v14_7_62_relationship_scan` (11 ca, model giả).
+- **Giới hạn:** chưa chạy với model thật (GLM 5.3 Flash) nên chưa biết chất lượng quan hệ thật; iPhone Safari/Netlify chưa kiểm. Chương đã lưu chỉ được bù khi bấm nút quét.
+
 ## [V14.7.61] — Sơ đồ quan hệ nhân vật: nối được tên gọi tắt, không im lặng bỏ quan hệ
 - **Nền:** bản V14.7.60 của người dùng (giới hạn tổng quát đã nâng; giá trị cảnh nóng riêng của người dùng GIỮ NGUYÊN: `targetWords` tối thiểu cảnh nóng 2000, Hot Finish `maxTokens` 4000). Không đụng `shared/core.js`, nên không cần sync.
 - **Hiện tượng:** quan hệ ghi ở "Quan hệ chi tiết" không hiện thành đường nối trong 🕸️ Sơ đồ quan hệ nhân vật. Nguyên nhân: sơ đồ so tên bằng `Set.has` chính xác, nên "bùi lạc", "Lạc", "Mai Anh" (danh sách ghi "Trần Mai Anh"), "Bùi Lạc (bảo vệ)", thừa/thiếu dấu cách… đều bị bỏ IM LẶNG. Tên do AI tự quét ra thường lệch kiểu này.
