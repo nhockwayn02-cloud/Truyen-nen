@@ -1,6 +1,7 @@
 // QA harness: chạy worker job nền với fetch giả có kịch bản (lỗi chèn cố ý).
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), Module = require('module');
 const PROJ = path.resolve(__dirname, '../..');
+process.env.JOB_SECRET = process.env.JOB_SECRET || 'harness-job-secret-not-real';   // V14.8.8: worker chỉ tin checkpoint do server ký HMAC -> cần khóa bí mật (giá trị giả của test)
 const db = new Map();
 const mockBlobs = { connectLambda() {}, getStore() { return { async get(k) { const v = db.get(k); return v ? JSON.parse(v) : null; }, async setJSON(k, v) { db.set(k, JSON.stringify(v)); }, async delete(k) { db.delete(k); }, async list() { return { blobs: [] }; } }; } };
 const origLoad = Module._load; Module._load = function (req, ...a) { return req === '@netlify/blobs' ? mockBlobs : origLoad.call(this, req, ...a); };
@@ -32,7 +33,7 @@ const harness = { db, calls, prose, wc, planScenes, sceneWords, setScript(f) { s
   async runJob(jobId, over) {
     const worker = require(path.join(PROJ, 'netlify/functions/write-chapter-background.js')); const token = 'tok';
     const base = { jobId, createdAt: Date.now(), status: 'queued', schemaVersion: 9, workerTokenHash: crypto.createHash('sha256').update(token).digest('hex'), apiKeyEncrypted: { encrypted: false, value: 'k-secret-123456' }, apiEndpoint: 'http://mock/chat/completions', model: 'MAIN', modelNsfw: 'NSFW', draftOnly: true,
-      storyState: { chapters: [], characters: [{ name: 'Mai', tier: 'supporting', firstAppearance: 1 }], locations: [], items: [], threads: [], mainCharProfile: { name: 'Lan' }, arcs: [{ id: 'a1', name: 'Arc 1', goal: 'Lan giữ hồ sơ', active: true }], chapterOutline: '' } };
+      storyState: { sceneContinuation: false /* V14.8.4: harness cũ có scene ngắn hơn mục tiêu; bài thử cũ giữ nguyên baseline, viết tiếp scene có test riêng */, chapters: [], characters: [{ name: 'Mai', tier: 'supporting', firstAppearance: 1 }], locations: [], items: [], threads: [], mainCharProfile: { name: 'Lan' }, arcs: [{ id: 'a1', name: 'Arc 1', goal: 'Lan giữ hồ sơ', active: true }], chapterOutline: '' } };
     const job = Object.assign(base, over || {}, { storyState: Object.assign(base.storyState, (over && over.storyState) || {}) });
     db.set(jobId, JSON.stringify(job));
     await worker.handler({ httpMethod: 'POST', body: JSON.stringify({ jobId, workerToken: token }), headers: {} });

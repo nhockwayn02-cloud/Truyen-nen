@@ -103,6 +103,9 @@ exports.handler = async (event) => {
       accessTokenHash:hashSecret(accessToken),
       workerTokenHash:hashSecret(workerToken),
       storyState,
+      resumeSig: (typeof body.resumeSig === "string" && body.resumeSig.length <= 200) ? body.resumeSig : "", // V14.8.8: CHỈ để hiển thị/gỡ lỗi — worker KHÔNG tin resumeSig/resumeParts của client, tự tính lại từ storyState và yêu cầu checkpoint có HMAC của server
+      resumeParts: (body.resumeParts && typeof body.resumeParts === "object" && JSON.stringify(body.resumeParts).length < 2000) ? body.resumeParts : null,
+      resumeCheckpoint: (body.resumeCheckpoint && typeof body.resumeCheckpoint === "object" && JSON.stringify(body.resumeCheckpoint).length < 2000000) ? body.resumeCheckpoint : null, // V14.8.3
       resultChapter:null,
       error:null,
       progress: body.mode === "postprocess" ? "Đang chờ hậu kỳ..." : "Đang chờ bắt đầu..."

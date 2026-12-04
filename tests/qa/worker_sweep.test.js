@@ -17,7 +17,7 @@ const dups = t => { const m = new Map(); let d = 0; paras(t).forEach(p => { cons
   h.reset(); h.planScenes = 2; h.sceneWords = 900;
   h.setScript(rec2 => { if (rec2.kind === 'scene') { const t = h.prose(300, 'U'); return { content: t.slice(0, t.length - 25), finish: 'length' }; } });
   job = await h.runJob('w3', {}); ch = job.resultChapter || {};
-  const flagged = job.status !== 'completed' || (ch.autoUpdateIssues || []).some(x => /^Thiếu từ:/.test(x)) && /^⚠ Thiếu từ/.test(String(job.progress || ''));
+  const flagged = job.status !== 'completed' || (ch.autoUpdateIssues || []).some(x => /^Thiếu từ:/.test(x)) && /^⚠ Thiếu từ/.test(String(job.progress || '')) || (job.incomplete === true && /^(INCOMPLETE|PAUSED|FAILED)$/.test(String(ch.completion && ch.completion.state)) && /^⏸ /.test(String(job.progress || '')));   // V14.8.6: cảnh báo mạnh hơn — chương INCOMPLETE, không Sync Canon
   rec('W3', 'Viết nền / cắt giữa chừng', 'mọi lượt đều bị cắt → không được lưu im lặng như chương hoàn chỉnh (phải fail hoặc cảnh báo)', flagged ? 'PASS' : 'FAIL', `status=${job.status} truncatedFlag=${ch.truncated} words=${h.wc(ch.text)} err=${String(job.error || '').slice(0, 120)}`);
   // W4 API lỗi
   const apiCase = async (id, label, st, msg, retryAfter, okAfter, expect) => {
@@ -42,7 +42,7 @@ const dups = t => { const m = new Map(); let d = 0; paras(t).forEach(p => { cons
   h.reset(); h.planScenes = 3; h.sceneWords = 800; let chapters = [], characters = [{ name: 'Mai', tier: 'supporting', firstAppearance: 1 }], fails = [], words = [], dupTotal = 0, tailMissing = 0, openRepeat = 0;
   for (let i = 1; i <= 12; i++) {
     h.calls.length = 0;
-    const j = await h.runJob('m' + i, { storyState: { chapters: chapters.slice(), characters } }); const c = j.resultChapter;
+    const j = await h.runJob('m' + i, { storyState: { chapters: chapters.slice(), characters } }); const c = j.resultChapter; if (i<=3) console.log('DBG6', i, h.calls.filter(x=>x.kind==='scene').length);
     if (j.status !== 'completed' || !c) { fails.push(i + ':' + j.status + ':' + String(j.error || '').slice(0, 60)); break; }
     words.push(h.wc(c.text)); dupTotal += dups(c.text);
     if (chapters.length) { const prevTail = paras(chapters[chapters.length - 1].text).slice(-1)[0] || ''; const sp = h.calls.filter(x => x.kind === 'scene')[0]; if (sp && prevTail && !sp.usr.includes(prevTail.slice(0, 40))) tailMissing++; const open = paras(c.text)[0]; if (open && chapters.some(pc => paras(pc.text).includes(open))) openRepeat++; }

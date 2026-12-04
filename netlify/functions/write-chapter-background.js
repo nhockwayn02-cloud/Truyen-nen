@@ -53,6 +53,11 @@ function encryptionKey() {
   if (!secret) return null;
   return crypto.createHash("sha256").update(secret).digest();
 }
+/* V14.8.8: HMAC-SHA256 cho checkpoint (khóa dẫn xuất từ JOB_SECRET, tách miền bằng tiền tố). Không có khóa -> '' (checkpoint sẽ không được tin khi resume). */
+function checkpointMac(payload) {
+  const key = encryptionKey(); if (!key) return "";
+  return crypto.createHmac("sha256", key).update("xta-checkpoint-v1|" + String(payload || "")).digest("hex");
+}
 function decryptText(record) {
   if (!record) return "";
   if (!record.encrypted) return record.value || "";
@@ -104,6 +109,345 @@ function chapterLengthAction(st, wordCount) {
   const maxForAction = hasExplicitBounds ? limits.maxAccept : limits.hardMax;
   if (words > maxForAction) return { action: "condense", excess: words - maxForAction, target: limits.target, minAccept: limits.minAccept, maxAccept: maxForAction };
   return { action: "within", target: limits.target, minAccept: limits.minAccept, maxAccept: limits.maxAccept, hardMax: limits.hardMax };
+}
+
+/* V14.8.1 STRICT COMPLETION — trạng thái hoàn tất của chương. Hàm thuần, không gọi model.
+   COMPLETE chỉ khi đủ từ tối thiểu, đủ scene, không thiếu sự kiện Outline, không bị cắt cụt.
+   PAUSED = chưa xong nhưng có thể viết tiếp (hết thời gian job). FAILED = hỏng/không có văn bản.
+   INCOMPLETE/PAUSED/FAILED không bao giờ được nâng thành COMPLETE; chỉ COMPLETE mới được vào Canon. */
+/* V14.8.8 SCENE_SHORT_POLICY — cấu hình TẬP TRUNG cho việc scene ngắn hơn mục tiêu (không rải số trong mã).
+   Căn cứ: pipeline tự viết tiếp scene khi < 85% mục tiêu; scene vẫn < hardFloorRatio mục tiêu SAU các lượt viết tiếp là thiếu nghiêm trọng (vd 100/1000).
+   softWarnRatio trùng ngưỡng cờ `short` của Scene Ledger (0.8). Ưu tiên theo thứ tự: minWords của scene (nếu Scene Graph có) > hardFloorRatio × targetWords. */
+const SCENE_SHORT_POLICY = { hardFloorRatio: 0.6, softWarnRatio: 0.8 };
+/* Phân loại một dòng Scene Ledger: 'none' | 'soft' (cảnh báo) | 'hard' (chặn COMPLETE/Canon).
+   - targetKind 'soft' (hoặc softTarget:true): mục tiêu mềm -> chỉ cảnh báo.
+   - allowShort:true (được phép ngắn theo thiết kế) CHỈ khi mọi sự kiện bắt buộc của scene đã xong và scene không bị cắt -> chỉ cảnh báo.
+   - còn lại là mục tiêu BẮT BUỘC. Chỉ xét từng scene, không dùng tổng số từ chương. */
+function classifySceneShortfall(e, policy) {
+  policy = policy || SCENE_SHORT_POLICY; e = e || {};
+  const target = Math.max(0, Number(e.targetWords) || 0), actual = Math.max(0, Number(e.actualWords) || 0), minW = Math.max(0, Number(e.minWords) || 0);
+  if (!(actual > 0) || !(target > 0 || minW > 0)) return { severity: 'none', kind: 'n/a' };
+  const floor = minW > 0 ? minW : target * policy.hardFloorRatio, warnLine = Math.max(floor, target * policy.softWarnRatio);
+  const kind = (e.targetKind === 'soft' || e.softTarget === true) ? 'soft' : 'required';
+  if (actual >= warnLine) return { severity: 'none', kind };
+  if (actual >= floor) return { severity: 'soft', kind, floor, target, actual };
+  if (kind === 'soft') return { severity: 'soft', kind, floor, target, actual };
+  const beatsDone = !(Array.isArray(e.missingBeats) && e.missingBeats.length), truncated = !!e.truncated || e.status === 'truncated';
+  if (e.allowShort === true && beatsDone && !truncated) return { severity: 'soft', kind: 'allowShort', floor, target, actual };
+  return { severity: 'hard', kind, floor, target, actual };
+}
+function decideChapterCompletion(info) {
+  info = info || {};
+  const words = Math.max(0, Math.floor(Number(info.wordCount) || 0));
+  const minAccept = Math.max(0, Math.floor(Number(info.minAccept) || 0));
+  const stats = info.stats || {};
+  const reasons = [];
+  if (info.failed || info.rejected) return { state: "FAILED", canonEligible: false, resumable: false, reasons: [String(info.reason || (info.rejected ? "bị từ chối" : "lỗi")).slice(0, 200)] };
+  if (words < 1) return { state: "FAILED", canonEligible: false, resumable: false, reasons: ["không có văn bản"] };
+  if (minAccept && words < minAccept) reasons.push("thiếu từ: " + words + "/" + minAccept);
+  const planned = Number(stats.plannedScenes) || 0, written = Number(stats.scenes) || 0;
+  if (planned && written && written < planned) reasons.push("thiếu scene: " + written + "/" + planned);
+  const miss = Array.isArray(stats.outlineMissing) ? stats.outlineMissing : [];
+  if (miss.length) reasons.push("thiếu " + miss.length + " sự kiện Outline");
+  const qg = stats.qualityGate;
+  if (qg && Array.isArray(qg.hardFail)) { const own = ['minWords', 'requiredScenes', 'requiredBeats']; qg.hardFail.filter(h => own.indexOf(h) < 0).forEach(h => reasons.push('Quality Gate: ' + h + (qg.failedScenes && qg.failedScenes.length ? ' (scene ' + qg.failedScenes.join(', ') + ')' : ''))); }
+  /* V14.8.7: Scene Ledger là bằng chứng độc lập — scene chưa xong/bị cắt/còn thiếu sự kiện bắt buộc thì KHÔNG COMPLETE dù đủ từ. */
+  const led = Array.isArray(stats.sceneLedger) ? stats.sceneLedger : [];
+  const ledPend = led.filter(x => x && (x.status === 'pending' || x.status === 'rejected' || x.status === 'truncated')).map(x => x.sceneId);
+  if (ledPend.length) reasons.push("scene chưa hoàn thành: " + ledPend.join(", "));
+  const warnings = [], shortHard = [];
+  led.forEach(x => { const c = classifySceneShortfall(x); if (c.severity === 'hard') shortHard.push(x.sceneId + ' (' + c.actual + '/' + (c.target || c.floor) + ' từ, tối thiểu ' + Math.round(c.floor) + ')'); else if (c.severity === 'soft') warnings.push('scene ngắn hơn mục tiêu (' + c.kind + '): ' + x.sceneId + ' (' + c.actual + '/' + (c.target || c.floor) + ' từ)'); });
+  if (shortHard.length) reasons.push('scene bắt buộc thiếu nghiêm trọng so với mục tiêu: ' + shortHard.join('; '));
+  const ledBeat = led.filter(x => x && Number(x.actualWords) > 0 && Array.isArray(x.missingBeats) && x.missingBeats.length).map(x => x.sceneId);
+  if (ledBeat.length) reasons.push("thiếu sự kiện bắt buộc trong scene: " + ledBeat.join(", "));
+  const trSc = Array.isArray(stats.truncatedScenes) ? stats.truncatedScenes : [];
+  if (info.truncated || trSc.length) reasons.push("văn bản bị cắt cụt (finish_reason=length)" + (trSc.length ? ": scene " + trSc.join(", ") : ""));
+  if (!reasons.length) return { state: "COMPLETE", canonEligible: true, resumable: false, reasons: [], warnings };
+  const paused = !!(info.timedOut || stats.timedOut);
+  if (paused) reasons.push("hết thời gian job");
+  return { state: paused ? "PAUSED" : "INCOMPLETE", canonEligible: false, resumable: true, reasons: reasons, warnings };
+}
+function canPromoteToCanon(completion) { return !!(completion && completion.state === "COMPLETE" && completion.canonEligible === true); }
+/* V14.8.7: SHA-256 thuần JS (đồng bộ, không phụ thuộc crypto/Web API) — cùng kết quả ở client và worker. Dùng cho dấu nội dung chương. */
+function _utf8Bytes(str) {
+  const out = []; str = String(str == null ? '' : str);
+  for (let i = 0; i < str.length; i++) {
+    let c = str.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) { const d = str.charCodeAt(i + 1); if (d >= 0xdc00 && d <= 0xdfff) { c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00); i++; } }
+    if (c < 0x80) out.push(c); else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+    else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+  }
+  return out;
+}
+const _SHA_K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+function sha256Hex(str) {
+  const b = _utf8Bytes(str), l = b.length; b.push(0x80); while (b.length % 64 !== 56) b.push(0);
+  const hi = Math.floor((l * 8) / 4294967296), lo = (l * 8) >>> 0; b.push((hi >>> 24) & 255, (hi >>> 16) & 255, (hi >>> 8) & 255, hi & 255, (lo >>> 24) & 255, (lo >>> 16) & 255, (lo >>> 8) & 255, lo & 255);
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a, h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19; const w = new Array(64);
+  const rr = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let o = 0; o < b.length; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = ((b[o + 4 * i] << 24) | (b[o + 4 * i + 1] << 16) | (b[o + 4 * i + 2] << 8) | b[o + 4 * i + 3]) | 0;
+    for (let i = 16; i < 64; i++) { const s0 = rr(w[i - 15], 7) ^ rr(w[i - 15], 18) ^ (w[i - 15] >>> 3), s1 = rr(w[i - 2], 17) ^ rr(w[i - 2], 19) ^ (w[i - 2] >>> 10); w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0; }
+    let a = h0, bb = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rr(e, 6) ^ rr(e, 11) ^ rr(e, 25), ch = (e & f) ^ (~e & g), t1 = (h + S1 + ch + _SHA_K[i] + w[i]) | 0, S0 = rr(a, 2) ^ rr(a, 13) ^ rr(a, 22), mj = (a & bb) ^ (a & c) ^ (bb & c), t2 = (S0 + mj) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = bb; bb = a; a = (t1 + t2) | 0;
+    }
+    h0 = (h0 + a) | 0; h1 = (h1 + bb) | 0; h2 = (h2 + c) | 0; h3 = (h3 + d) | 0; h4 = (h4 + e) | 0; h5 = (h5 + f) | 0; h6 = (h6 + g) | 0; h7 = (h7 + h) | 0;
+  }
+  return [h0, h1, h2, h3, h4, h5, h6, h7].map(x => ('00000000' + (x >>> 0).toString(16)).slice(-8)).join('');
+}
+/* Dấu nội dung chương: TOÀN BỘ văn bản (chỉ chuẩn hóa xuống dòng \r\n -> \n), không phụ thuộc thời gian/ngẫu nhiên. */
+function chapterTextHash(text) { return 'sha256:' + sha256Hex(String(text == null ? '' : text).replace(/\r\n?/g, '\n')); }
+/* V14.8.7 Strict Completion: kiểm tra lại một chương ĐÃ có trạng thái chưa hoàn tất.
+   Không có số liệu đầy đủ (freshStats từ lần chạy pipeline/kiểm tra Outline thật) thì KHÔNG BAO GIỜ nâng lên COMPLETE — số từ và dấu câu không đủ làm bằng chứng.
+   Giữ lý do cũ + lịch sử; FAILED không tự nâng cấp. Hàm thuần, không ghi vào chương. */
+function reevaluateChapterCompletion(ch, opts) {
+  opts = opts || {}; ch = ch || {};
+  const stored = ch.completion || {}, prevState = String(stored.state || ch.status || '').toUpperCase();
+  const text = String(ch.text || ''), hash = chapterTextHash(text);
+  const edited = !!(stored.textHash && stored.textHash !== hash);
+  if (!/^(INCOMPLETE|PAUSED|FAILED)$/.test(prevState)) return { state: prevState === 'COMPLETE' ? 'COMPLETE' : 'INCOMPLETE', canonEligible: false, resumable: true, reasons: ['trạng thái chương không xác định — cần kiểm tra đầy đủ'], textHash: hash, upgraded: false };
+  const keep = (extra) => {
+    const reasons = (Array.isArray(stored.reasons) && stored.reasons.length ? stored.reasons.slice() : ['chưa có bằng chứng hoàn tất (chưa chạy kiểm tra đầy đủ scene/sự kiện)']);
+    if (edited) reasons.push('nội dung đã được sửa sau lần kiểm tra trước; cần kiểm tra lại đầy đủ');
+    if (extra) reasons.push(extra);
+    return { state: prevState, canonEligible: false, resumable: prevState !== 'FAILED', reasons, textHash: hash, upgraded: false, editedSinceCheck: edited, previousState: prevState };
+  };
+  const fs_ = opts.freshStats;
+  if (prevState === 'FAILED') return keep();
+  if (!fs_ || typeof fs_ !== 'object' || !(Number(fs_.scenes) > 0) || !Array.isArray(fs_.sceneLedger) || !fs_.sceneLedger.length) return keep();
+  const unfinished = fs_.sceneLedger.filter(x => x && (x.status === 'pending' || x.status === 'rejected' || x.status === 'truncated' || x.truncated)).map(x => x.sceneId);
+  const re = decideChapterCompletion({ wordCount: countWords(text), minAccept: opts.minAccept, stats: fs_, truncated: !!opts.truncated, timedOut: !!fs_.timedOut });
+  if (unfinished.length && re.state === 'COMPLETE') { re.state = 'INCOMPLETE'; re.canonEligible = false; re.resumable = true; re.reasons = ['scene chưa hoàn thành: ' + unfinished.join(', ')]; }
+  return Object.assign({}, re, { textHash: hash, upgraded: re.state === 'COMPLETE', previousState: prevState, previousReasons: Array.isArray(stored.reasons) ? stored.reasons.slice() : [] });
+}
+/* Lý do chặn Canon/Memory/World Bible cho một chương ('' = được phép). Xét CẢ completion.state lẫn status (mâu thuẫn => chặn).
+   Chấp nhận thủ công chỉ hiệu lực với đúng nội dung đã chấp nhận (acceptedTextHash); sửa tiếp sau đó phải xác nhận lại. */
+const _SHA_HASH_RE = /^sha256:[0-9a-f]{64}$/;
+function chapterCanonBlockReason(ch) {
+  if (!ch) return '';
+  const cs = String(ch.completion && ch.completion.state || '').toUpperCase(), st = String(ch.status || '').toUpperCase();
+  const bad = [cs, st].find(x => /^(INCOMPLETE|PAUSED|FAILED)$/.test(x));
+  if (!bad) return '';
+  const c = ch.completion || {};
+  /* V14.8.8: chấp nhận thủ công chỉ hợp lệ khi ĐỒNG THỜI: userAccepted===true, có acceptedTextHash, không rỗng, đúng định dạng sha256:<64 hex>,
+     và trùng CHÍNH XÁC chapterTextHash(nội dung hiện tại). Thiếu/sai/lệch => chặn (dữ liệu cũ thiếu hash = chưa xác minh, KHÔNG tự tạo hash thay người dùng). */
+  if (c.userAccepted !== true) return bad;
+  const h = c.acceptedTextHash;
+  if (typeof h !== 'string' || !h) return bad + ' (chấp nhận thủ công cũ chưa có dấu nội dung — chưa xác minh, cần duyệt lại nội dung hiện tại)';
+  if (!_SHA_HASH_RE.test(h)) return bad + ' (dấu nội dung đã chấp nhận sai định dạng — cần duyệt lại)';
+  if (h !== chapterTextHash(ch.text)) return bad + ' (nội dung đã sửa sau khi bạn chấp nhận — cần xác nhận lại)';
+  return '';
+}
+/* Vô hiệu hóa chấp nhận thủ công không còn hợp lệ (thiếu/sai/lệch hash). Giữ lịch sử, không đụng nội dung, không đổi state. Hàm thuần: trả completion mới hoặc null nếu không cần đổi. */
+function invalidateStaleAcceptance(ch, now) {
+  const c = ch && ch.completion; if (!c || c.userAccepted !== true) return null;
+  const why = chapterCanonBlockReason(ch); if (!why || !/\(.*(chấp nhận|dấu nội dung)/.test(why)) return null;
+  const hist = Array.isArray(c.history) ? c.history.slice() : []; hist.push({ at: Number(now) || 0, state: c.state || '', event: 'acceptance_invalidated', reason: why.slice(0, 200) });
+  const out = Object.assign({}, c, { userAccepted: false, acceptanceInvalidated: { at: Number(now) || 0, reason: why.slice(0, 200) }, history: hist.slice(-20) });
+  if (c.acceptedTextHash) { out.lastAcceptedTextHash = c.acceptedTextHash; delete out.acceptedTextHash; }
+  return out;
+}
+/* Ghi nhận chấp nhận thủ công: KHÔNG đổi state thành COMPLETE, giữ lý do lỗi + lịch sử. Hàm thuần: trả về completion mới. */
+function applyManualAcceptance(ch, now) {
+  const c = Object.assign({}, ch && ch.completion || {});
+  const hist = Array.isArray(c.history) ? c.history.slice() : [];
+  hist.push({ at: Number(now) || 0, state: c.state || String(ch && ch.status || ''), reasons: Array.isArray(c.reasons) ? c.reasons.slice() : [], event: 'user_accepted' });
+  return Object.assign(c, { userAccepted: true, acceptedBy: 'user', acceptedAt: Number(now) || 0, acceptedTextHash: chapterTextHash(ch && ch.text), history: hist.slice(-20) });
+}
+
+/* V14.8.2 SCENE WORD LEDGER — sổ cái từ theo scene. Hàm thuần, dựng từ dữ liệu pipeline đã có (không gọi model để đếm).
+   Mỗi scene theo kế hoạch có đúng một dòng: sceneId, targetWords, actualWords (đếm trên văn bản đã dọn), status, retryCount,
+   checkpoint (điền ở V14.8.3), completedBeats, missingBeats, shortfall. Scene chưa viết (hết giờ/dừng) ghi 'pending'. */
+function buildSceneLedger(scenes, telemetry, pieces, pieceScene, beatLedger) {
+  const list = Array.isArray(scenes) ? scenes : [], tel = {}, bl = beatLedger || {};
+  (telemetry || []).forEach(m => { if (m && m.sceneId != null) tel[m.sceneId] = m; });
+  const out = [];
+  list.forEach((sc, i) => {
+    const pi = (pieceScene || []).indexOf(i), text = pi >= 0 ? String((pieces || [])[pi] || '') : '';
+    const m = tel[sc && sc.id] || {}, target = Math.max(0, Number(sc && sc.targetWords) || 0), actual = text ? countWords(text) : 0;
+    const items = Array.isArray(sc && sc.outlineItems) ? sc.outlineItems : [];
+    const completed = items.filter(n => bl[n] && bl[n].done), missing = items.filter(n => !(bl[n] && bl[n].done));
+    let status = text && m.truncated ? 'truncated' : text ? (m.status === 'kept_with_warning' || m.status === 'patched' ? m.status : 'accepted') : (m.status === 'rejected' ? 'rejected' : 'pending');
+    out.push({
+      sceneId: (sc && sc.id) != null ? sc.id : 'scene' + (i + 1), index: i, targetWords: target, actualWords: actual, status,
+      retryCount: Number(m.retries) || 0, attempts: Number(m.attempts) || 0, continuations: Number(m.continuations) || 0, truncated: !!m.truncated && !!text, finishReason: m.finishReason || null, restored: !!m.restored, checkpoint: m.restored ? 'restored' : null,
+      completedBeats: completed, missingBeats: text ? missing : items.slice(),
+      shortfall: text && target > 0 ? Math.max(0, target - actual) : (text ? 0 : target),
+      short: !!(text && target > 0 && actual < target * 0.8),
+      minWords: Math.max(0, Number(sc && sc.minWords) || 0), targetKind: (sc && (sc.targetKind === 'soft' || sc.softTarget === true)) ? 'soft' : 'required', allowShort: !!(sc && sc.allowShort === true)   // V14.8.8: thuộc tính chính sách scene ngắn (chỉ đọc từ Scene Graph, không đoán)
+    });
+  });
+  return out;
+}
+function sceneLedgerSummary(ledger) {
+  const l = Array.isArray(ledger) ? ledger : [];
+  return {
+    scenes: l.length, written: l.filter(x => x.actualWords > 0).length, pending: l.filter(x => x.status === 'pending' || x.status === 'rejected').length,
+    shortScenes: l.filter(x => x.short).map(x => x.sceneId),
+    targetWords: l.reduce((a, x) => a + x.targetWords, 0), actualWords: l.reduce((a, x) => a + x.actualWords, 0)
+  };
+}
+
+/* V14.8.3 CHECKPOINT & RESUME — sau mỗi scene xong lưu {kế hoạch, các scene đã xong}; chạy lại thì khôi phục, KHÔNG viết lại scene đã xong.
+   Hàm thuần. Không dùng timer. Chữ ký (sig) gắn checkpoint với đúng chương + Outline + mục tiêu, để không dán nhầm sang chương khác. */
+function makeResumeSignature(parts) {
+  const str = JSON.stringify(parts || {}); let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+  return 'cp' + (h >>> 0).toString(36) + '_' + str.length.toString(36);
+}
+/* V14.8.6 Chữ ký checkpoint: chương + Outline/gợi ý/mệnh lệnh, mục tiêu độ dài, phiên bản Canon, hồ sơ nhân vật LIÊN QUAN (nhân vật chính + người
+   được nhắc trong brief/đuôi chương trước), World Bible, dấu kiểm tra nội dung chương trước, và các thiết lập ảnh hưởng kế hoạch/định tuyến model.
+   Bất kỳ thành phần nào đổi -> checkpoint cũ không hợp lệ. Trả về từng thành phần để báo đúng lý do. */
+function _resumeHash(x) {
+  const str = typeof x === 'string' ? x : JSON.stringify(x == null ? '' : x); let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36) + '.' + str.length.toString(36);
+}
+function chapterResumeSigParts(st, chapterNumber, extra) {
+  st = st || {}; extra = extra || {};
+  const chs = Array.isArray(st.chapters) ? st.chapters : [], n = Number(chapterNumber) || (chs.length + 1), prev = chs[n - 2] || null;
+  const prevText = String(prev && prev.text || '');
+  const hay = normalizeName([st.chapterOutline, st.nextChapterHint, st.directive, prevText.slice(-1500)].join(' '));
+  const mainName = normalizeName(st.mainCharProfile && st.mainCharProfile.name || '');
+  const chars = (Array.isArray(st.characters) ? st.characters : []).filter(c => c && c.name && (normalizeName(c.name) === mainName || hay.indexOf(normalizeName(c.name)) >= 0))
+    .map(c => [c.name, c.age, c.gender, c.role, c.status, c.faction, c.goals, c.secret, c.speech, c.appearance, c.relationships || c.relations || []]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+  const canon = Math.max(Number(st.canonVersion) || 0, ...chs.map(c => Number(c && c.sync && c.sync.canonVersion) || 0));
+  return {
+    chapter: n,
+    plan: _resumeHash({ o: String(st.chapterOutline || '').slice(0, 4000), h: String(st.nextChapterHint || '').slice(0, 800), d: String(st.directive || '').slice(0, 800) }),
+    target: chapterWordLimits(st).target, canon,
+    world: _resumeHash({ ws: st.worldSetting, wr: st.worldRules, wd: st.worldDescription, lb: st.lorebook, mp: st.mainCharProfile, lock: st.storyBibleLocked }),
+    characters: _resumeHash(chars),
+    sigv: 2,   // V14.8.7: chữ ký phiên bản 2 (dấu SHA-256 toàn bộ chương trước). Checkpoint thuật toán cũ không xác minh được -> bị bỏ.
+    prev: _resumeHash({ h: chapterTextHash(prevText), st: prev && prev.status }),
+    settings: _resumeHash({ model: st.model, nsfwModel: extra.modelNsfw != null ? extra.modelNsfw : st.modelNsfw, mode: st.nsfwMode, mature: !!st.mature, focus: st.chapterMatureFocus, explicit: st.explicitLevel, desc: st.descriptionLevel, adv: _resumeHash(st.advancedRules || ''), cw: [st.minChapterWords, st.maxChapterWords] })
+  };
+}
+function chapterResumeSig(st, chapterNumber, extra) { return makeResumeSignature(chapterResumeSigParts(st, chapterNumber, extra)); }
+const RESUME_PART_LABEL = { chapter: 'số chương', plan: 'Outline/gợi ý/mệnh lệnh', target: 'mục tiêu độ dài', canon: 'phiên bản Canon', world: 'World Bible', characters: 'hồ sơ nhân vật liên quan', prev: 'nội dung chương trước', settings: 'thiết lập/model' };
+function diffResumeParts(oldParts, newParts) {
+  if (!oldParts || !newParts) return [];
+  if (oldParts.sigv !== newParts.sigv) return ['chữ ký checkpoint thuật toán cũ — không xác minh được (cần tạo checkpoint mới)'];
+  return Object.keys(RESUME_PART_LABEL).filter(k => String(oldParts[k]) !== String(newParts[k])).map(k => RESUME_PART_LABEL[k]);
+}
+function validateResumeCheckpoint(cp, sig) {
+  try {
+    if (!cp || cp.v !== 1 || !cp.graph || !Array.isArray(cp.graph.scenes) || !cp.graph.scenes.length || cp.graph.scenes.length > 8) return null;
+    if (!sig || !cp.sig || cp.sig !== sig) return null;   // V14.8.7: không có chữ ký hoặc lệch chữ ký => không xác minh được => KHÔNG dùng
+    const sc = Array.isArray(cp.scenes) ? cp.scenes : []; if (!sc.length || sc.length > cp.graph.scenes.length) return null;
+    for (let k = 0; k < sc.length; k++) { if (!sc[k] || sc[k].index !== k || typeof sc[k].text !== 'string' || countWords(sc[k].text) < 30) return null; }
+    return { v: 1, sig: cp.sig || '', seq: sc.length, savedAt: Number(cp.savedAt) || 0, graph: cp.graph, scenes: sc, beatLedger: (cp.beatLedger && typeof cp.beatLedger === 'object') ? cp.beatLedger : {} };
+  } catch (_) { return null; }
+}
+/* V14.8.8 Xác minh checkpoint cho MỘT job — nguồn dữ liệu có thẩm quyền là storyState mà worker sắp dùng để viết (KHÔNG phải resumeSig/resumeParts client gửi kèm).
+   Worker tự tính lại chữ ký + từng thành phần bằng đúng chapterResumeSigParts() ở trên; chỉ TIN khi cả 5 điều kiện đạt:
+   (1) cấu trúc + chữ ký checkpoint == chữ ký tính lại; (2) phiên bản chữ ký được hỗ trợ (sigv 2); (3) MỌI thành phần parts khớp thành phần tính lại;
+   (4) số chương của checkpoint == chương của job; (5) macOk: checkpoint do chính server ký (HMAC) và chưa bị sửa. Trả {trusted, reasons[]}. Hàm thuần. */
+function _stableStringify(x) {
+  if (x === null || typeof x !== 'object') return JSON.stringify(x === undefined ? null : x);
+  if (Array.isArray(x)) return '[' + x.map(_stableStringify).join(',') + ']';
+  return '{' + Object.keys(x).sort().map(k => JSON.stringify(k) + ':' + _stableStringify(x[k])).join(',') + '}';
+}
+function checkpointMacPayload(cp) {
+  cp = cp || {};
+  return _stableStringify({ v: cp.v, sig: cp.sig, parts: cp.parts || null, chapter: cp.chapter, origin: cp.originJobId || '', seq: cp.seq, savedAt: cp.savedAt, graph: cp.graph || null, scenes: cp.scenes || [], beatLedger: cp.beatLedger || {} });
+}
+function verifyResumeForJob(cp, state, chapterNumber, extra, macOk, macNote) {
+  const reasons = [];
+  if (!cp || typeof cp !== 'object') return { trusted: false, reasons: ['không có checkpoint'] };
+  const exParts = chapterResumeSigParts(state, chapterNumber, extra), exSig = makeResumeSignature(exParts);
+  if (!cp.sig || typeof cp.sig !== 'string') reasons.push('checkpoint không có chữ ký');
+  else if (cp.sig !== exSig) reasons.push('chữ ký không khớp dữ liệu hiện tại' + (cp.parts && typeof cp.parts === 'object' ? ': ' + (diffResumeParts(cp.parts, exParts).join(', ') || 'không rõ thành phần') : ''));
+  if (!cp.parts || typeof cp.parts !== 'object') reasons.push('checkpoint không có resumeParts');
+  else {
+    if (cp.parts.sigv !== 2) reasons.push('phiên bản chữ ký không được hỗ trợ (sigv=' + cp.parts.sigv + ')');
+    Object.keys(exParts).forEach(k => { if (String(cp.parts[k]) !== String(exParts[k])) reasons.push('thành phần "' + (RESUME_PART_LABEL[k] || k) + '" không khớp'); });
+    if (Number(cp.parts.chapter) !== Number(chapterNumber)) reasons.push('sai chương (checkpoint ' + cp.parts.chapter + ' / job ' + chapterNumber + ')');
+  }
+  if (cp.chapter != null && Number(cp.chapter) !== Number(chapterNumber)) reasons.push('sai chương (cp.chapter)');
+  if (!validateResumeCheckpoint(cp, exSig) && !reasons.length) reasons.push('cấu trúc checkpoint không hợp lệ');
+  if (!macOk) reasons.push(macNote || 'checkpoint không được xác thực bởi server (thiếu/sai chữ ký HMAC) — có thể do client tự tạo hoặc bị sửa');
+  return { trusted: reasons.length === 0, reasons, expectedSig: exSig };
+}
+/* Kiểm version: chỉ ghi checkpoint mới khi nó mới hơn bản đang lưu (cùng sig -> nhiều scene hơn; khác sig -> savedAt mới hơn). */
+function shouldReplaceCheckpoint(stored, incoming) {
+  if (!incoming || incoming.v !== 1) return false;
+  if (!stored || stored.v !== 1) return true;
+  if (stored.sig === incoming.sig) return (Array.isArray(incoming.scenes) ? incoming.scenes.length : 0) > (Array.isArray(stored.scenes) ? stored.scenes.length : 0);
+  return (Number(incoming.savedAt) || 0) >= (Number(stored.savedAt) || 0);
+}
+
+/* V14.8.5 FINAL QUALITY GATE — 10 kiểm tra cuối chương, mỗi lỗi gắn với sceneId. Hàm thuần, KHÔNG gọi model.
+   Cứng (chặn Canon): minWords, requiredScenes, requiredBeats, noRepetition, noEnglishLeak, noDegeneration, sensibleEnding.
+   Mềm (cảnh báo): timeContinuity, characterConsistency, noEventsAfterEnding. */
+const FINAL_GATE_HARD = ['minWords', 'requiredScenes', 'requiredBeats', 'noRepetition', 'noEnglishLeak', 'noDegeneration', 'sensibleEnding'];
+function runFinalQualityGate(info) {
+  info = info || {};
+  const text = String(info.text || ''), pieces = Array.isArray(info.pieces) ? info.pieces : [], pieceScene = Array.isArray(info.pieceScene) ? info.pieceScene : [];
+  const defs = Array.isArray(info.graphScenes) ? info.graphScenes : [], ledger = Array.isArray(info.ledger) ? info.ledger : [];
+  const sid = k => { const d = defs[pieceScene[k]]; return d && d.id != null ? d.id : 'scene' + ((pieceScene[k] || 0) + 1); };
+  const checks = [], add = (id, ok, detail, ids) => checks.push({ id, pass: !!ok, hard: FINAL_GATE_HARD.indexOf(id) >= 0, detail: ok ? '' : String(detail || '').slice(0, 220), sceneIds: ok ? [] : Array.from(new Set(ids || [])) });
+  const words = countWords(text), minAccept = Math.max(0, Number(info.minAccept) || 0);
+  add('minWords', !minAccept || words >= minAccept, 'thiếu từ: ' + words + '/' + minAccept, ledger.filter(x => x.short).map(x => x.sceneId));
+  const pend = ledger.filter(x => x.status === 'pending' || x.status === 'rejected').map(x => x.sceneId);
+  add('requiredScenes', !pend.length && (!defs.length || pieces.length >= defs.length), 'scene chưa viết: ' + pend.join(', '), pend);
+  const missScenes = ledger.filter(x => x.actualWords > 0 && x.missingBeats && x.missingBeats.length).map(x => x.sceneId);
+  const outMiss = Array.isArray(info.outlineMissing) ? info.outlineMissing : [];
+  add('requiredBeats', !missScenes.length && !outMiss.length, 'thiếu sự kiện bắt buộc (' + (outMiss.length || missScenes.length) + ')', missScenes);
+  const seen = new Map(), dupIds = [];
+  pieces.forEach((pc, k) => String(pc || '').split(/\n{2,}/).forEach(para => { const key = normalizeName(para); if (key.length < 60) return; if (seen.has(key) && seen.get(key) !== k) dupIds.push(sid(k)); else if (!seen.has(key)) seen.set(key, k); }));
+  add('noRepetition', !dupIds.length, 'đoạn lặp lại giữa các scene', dupIds);
+  const engIds = []; pieces.forEach((pc, k) => { if (removeEnglishLeaksDetailed(pc).removed.length) engIds.push(sid(k)); });
+  add('noEnglishLeak', !engIds.length, 'lọt tiếng Anh', engIds);
+  const degIds = []; pieces.forEach((pc, k) => { if (degenerationCheck(pc).bad) degIds.push(sid(k)); });
+  const truncIds = Array.isArray(info.truncatedScenes) ? info.truncatedScenes.slice() : []; truncIds.forEach(x => { if (degIds.indexOf(x) < 0) degIds.push(x); });   // V14.8.6: scene bị cắt (finish_reason=length) cũng là lỗi cứng, kèm sceneId
+  const lastP = pieces.length ? String(pieces[pieces.length - 1]) : text;
+  add('noDegeneration', !degIds.length, 'văn bản suy biến/lặp cụm', degIds);
+  const endOk = endsCleanly(text) && countWords(lastP) >= 1;   // đoạn kết ngắn (câu thoại/1 dòng) là hợp lệ; chỉ chặn khi kết bị cắt giữa câu
+  add('sensibleEnding', endOk, 'kết chương bị cắt giữa câu', pieces.length ? [sid(pieces.length - 1)] : []);
+  const timeIds = []; pieces.forEach((pc, k) => { const m = String(pc).match(/\b\d{1,2}\s*(?:giờ|h)\s*\d{0,2}|\b\d{1,2}:\d{2}\b/gi); if (m && m.length > 2) timeIds.push(sid(k)); });
+  add('timeContinuity', !timeIds.length, 'quá 2 mốc giờ cụ thể trong một scene', timeIds);
+  const chIds = []; if (info.contract) pieces.forEach((pc, k) => { const v = validateSceneTextAgainstContract(pc, info.contract); if (v && v.errors && v.errors.length) chIds.push(sid(k)); });
+  add('characterConsistency', !chIds.length, 'nhân vật/cast lệch hợp đồng chương', chIds);
+  /* V14.8.6: nội dung SAU đoạn kết. Dư âm hợp lệ (đoạn ngắn sau điểm neo) được phép và KHÔNG bao giờ bị tự xóa; chỉ báo lỗi khi
+     (a) có dấu hiệu kết chương tường minh (HẾT CHƯƠNG/Còn tiếp/…) mà phía sau vẫn còn nhiều chữ, hoặc (b) điểm neo kết đã đạt từ lâu và phía sau còn > 350 từ. */
+  let afterIds = [], afterWhy = '';
+  const MARK = /^\s*(?:[-–—*_=\s]*)(?:hết\s*chương|hết\s*phần|\(?hết\)?|còn\s*tiếp|to\s*be\s*continued|the\s*end)\b/i;
+  pieces.forEach((pc, k) => {
+    const paras = String(pc || '').split(/\n+/);
+    for (let q = 0; q < paras.length; q++) if (MARK.test(paras[q]) && countWords(paras.slice(q + 1).join(' ')) + (pieces.slice(k + 1).reduce((a, x) => a + countWords(x), 0)) > 80) { afterIds.push(sid(k)); afterWhy = 'có dấu hiệu kết chương nhưng còn viết tiếp phía sau'; break; }
+  });
+  const anchor = String(info.endingAnchor || '');
+  if (!afterIds.length && anchor && text.length > 2000 && pieces.length) {
+    const cut = Math.floor(text.length * 0.7), early = text.slice(0, cut);
+    if (endingAnchorReached(early, anchor) && !endingAnchorReached(text.slice(0, Math.floor(text.length * 0.4)), anchor) && countWords(text.slice(cut)) > 350) { afterIds.push(sid(pieces.length - 1)); afterWhy = 'điểm neo kết đã đạt từ trước nhưng truyện còn viết tiếp > 350 từ'; }
+  }
+  add('noEventsAfterEnding', !afterIds.length, afterWhy || 'có nội dung sau đoạn kết', afterIds);
+  const failed = checks.filter(c => !c.pass), hardFail = failed.filter(c => c.hard);
+  const ids = []; failed.forEach(c => c.sceneIds.forEach(x => { if (ids.indexOf(x) < 0) ids.push(x); }));
+  return { pass: !hardFail.length, hardFail: hardFail.map(c => c.id), softFail: failed.filter(c => !c.hard).map(c => c.id), failedScenes: ids, checks };
+}
+/* Sửa XÁC ĐỊNH (không gọi model, không viết lại chương) đúng scene lỗi: lọt tiếng Anh, đoạn lặp, văn suy biến. Trả về văn bản mới + danh sách scene đã sửa. */
+function repairFailedScenes(text, pieces, pieceScene, graphScenes, gate, cleanFn) {
+  text = String(text || ''); const fixed = [], seen = new Set(); const defs = graphScenes || [];
+  const idsOf = n => { const c = (gate.checks || []).find(x => x.id === n); return c && !c.pass ? c.sceneIds : []; };   // V14.8.6: mỗi kiểu sửa CHỈ áp cho scene thật sự lỗi mục đó
+  const engIds = idsOf('noEnglishLeak'), repIds = idsOf('noRepetition'), degIds = idsOf('noDegeneration');
+  (pieces || []).forEach((pc, k) => {
+    const id = (defs[pieceScene[k]] || {}).id; let np = String(pc || '');
+    if (engIds.indexOf(id) >= 0) np = removeEnglishLeaks(np);
+    if (repIds.indexOf(id) >= 0) np = np.split(/\n{2,}/).filter(para => { const key = normalizeName(para); if (key.length < 60) return true; if (seen.has(key)) return false; seen.add(key); return true; }).join('\n\n');
+    else String(np).split(/\n{2,}/).forEach(para => { const key = normalizeName(para); if (key.length >= 60) seen.add(key); });
+    if (degIds.indexOf(id) >= 0 && degenerationCheck(np).bad) { const sv = salvageBeforeDegeneration(np); if (countWords(sv) >= 100 && !degenerationCheck(sv).bad) np = sv; }   // chỉ cắt phần suy biến của ĐÚNG scene đó
+    if (np !== pc) {
+      const old2 = typeof cleanFn === 'function' ? cleanFn(String(pc)).trim() : String(pc);
+      const hit = text.indexOf(pc) >= 0 ? pc : (old2 && text.indexOf(old2) >= 0 ? old2 : '');
+      if (hit && countWords(np) >= 30) { text = text.replace(hit, () => np.trim()).replace(/\n{3,}/g, '\n\n'); pieces[k] = np; fixed.push(id); }
+    }
+  });
+  return { text, fixed };
 }
 
 function compactSceneTail(text, maxChars) {
@@ -2029,6 +2373,31 @@ function buildSalvageContinuePrompt(o) {
     sc.handoff ? 'Kết scene theo handoff: ' + String(sc.handoff).slice(0, 240) : '',
     'Câu độ dài vừa phải, có đủ dấu câu, đoạn 2–4 câu, KHÔNG lan man, KHÔNG nói với người đọc, KHÔNG ghi chú, KHÔNG lặp lại đoạn đã có, KHÔNG kể scene sau, KHÔNG kết chương.',
     'ĐOẠN CUỐI HIỆN CÓ:\n' + String(o.text || '').slice(-2200), 'PHẦN TIẾP THEO (chỉ văn xuôi):'].filter(Boolean).join('\n\n');
+}
+/* V14.8.4 SCENE CONTINUATION — viết tiếp ĐÚNG scene đang thiếu từ/thiếu sự kiện (thay cho bù cuối chương).
+   Đầu vào: kế hoạch scene, văn bản hiện có, đoạn kết hiện tại, sự kiện đã xảy ra, sự kiện còn thiếu, scene trước/sau, số từ còn lại.
+   Chỉ được khép scene khi các sự kiện bắt buộc đã xong; không lặp, không thêm tình tiết mới, không kể scene sau, không kéo dài sau đoạn kết. */
+function buildSceneContinuationPrompt(o) {
+  o = o || {}; const sc = o.scene || {}, clip = (x, n) => String(x || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const beats = [sc.mustChange].concat(Array.isArray(sc.beats) ? sc.beats : []).map(x => clip(x, 220)).filter(Boolean);
+  const missing = (Array.isArray(o.missingBeats) ? o.missingBeats : []).map(x => clip(x, 240)).filter(Boolean);
+  const events = (Array.isArray(o.eventsSoFar) ? o.eventsSoFar : []).map(x => clip(x, 160)).filter(Boolean).slice(-6);
+  const hot = isHotSceneDef(sc), remaining = Math.max(150, Math.round(Number(o.remaining) || 400));
+  const truncNote = o.truncated ? 'LƯU Ý: đoạn HIỆN CÓ bị CẮT giữa chừng (hết giới hạn đầu ra). Nếu câu cuối còn dở thì HOÀN TẤT câu đó trước, rồi tiếp tục đúng mạch; không nhắc lại đoạn đã có.' : '';
+  return ['VIẾT TIẾP ĐÚNG SCENE ĐANG DỞ — thêm khoảng ' + remaining + ' từ, nối NGAY sau câu cuối của đoạn "HIỆN CÓ", cùng địa điểm, cùng thời điểm, cùng giọng văn. Đây là cùng MỘT scene, không phải scene mới.',
+    sc.id ? 'SCENE: ' + clip(sc.id + ' — ' + (sc.purpose || ''), 260) : '',
+    sc.location || sc.time ? 'Bối cảnh: ' + clip((sc.location || '') + (sc.time ? ' · ' + sc.time : ''), 200) : '',
+    beats.length ? 'CÁC MỤC CỦA SCENE (theo thứ tự):\n- ' + beats.join('\n- ') : '',
+    missing.length ? 'SỰ KIỆN BẮT BUỘC CÒN THIẾU (phải được thể hiện bằng hành động/đối thoại cụ thể trong phần viết tiếp, theo đúng thứ tự):\n- ' + missing.join('\n- ') : 'Các sự kiện bắt buộc đã đủ: mở rộng bằng chi tiết hành động, đối thoại, giác quan và nội tâm CỦA CHÍNH các sự kiện đã có; KHÔNG thêm tình tiết mới.',
+    events.length ? 'ĐÃ XẢY RA TRƯỚC SCENE NÀY (không kể lại):\n- ' + events.join('\n- ') : '',
+    o.prevTail ? 'Cuối scene trước (chỉ để nối mạch, không lặp): ' + clip(o.prevTail, 300) : '',
+    o.nextScene ? 'Scene kế tiếp (KHÔNG viết trước, không dẫn nhân vật sang đó): ' + clip((o.nextScene.id || '') + ' ' + (o.nextScene.purpose || '') + ' @ ' + (o.nextScene.location || ''), 260) : '',
+    NAMING_RULE,
+    truncNote,
+    hot ? HOT_SCENE_COMPLETION_RULE : '',
+    sc.handoff ? 'Chỉ khi mọi sự kiện bắt buộc đã xong mới khép scene theo handoff: ' + clip(sc.handoff, 240) : '',
+    'QUY TẮC: không lặp lại đoạn đã có; không thêm nhân vật/tuyến/địa điểm mới; không tóm tắt; không kết chương; không viết gì SAU đoạn kết scene; không ghi chú, không nói với người đọc; tiếng Việt có dấu, đoạn 2–4 câu.',
+    'HIỆN CÓ (' + (Number(o.currentWords) || 0) + ' từ), ĐOẠN CUỐI:\n' + String(o.text || '').slice(-2200), 'PHẦN VIẾT TIẾP (chỉ văn xuôi):'].filter(Boolean).join('\n\n');
 }
 function buildHotFinishPrompt(o) {
   const tail = String(o.text || '').slice(-2200), cast = Array.isArray(o.scene && o.scene.characters) ? o.scene.characters.join(', ') : '';
@@ -4548,7 +4917,8 @@ async function runAdaptiveChapterPipeline(o, deps) {
     allowedCast: chapterContract.allowedCharacters.join(', '),
     forbiddenDrift: chapterContract.forbiddenDrift.join(' '), chapterContract
   });
-  let graph = null, planError = '', lastCandidate = null, lastChecked = null, strippedCast = [];
+  const resumeCp = validateResumeCheckpoint(o.resume, o.resumeSig || '');   // V14.8.3
+  let graph = resumeCp ? JSON.parse(JSON.stringify(resumeCp.graph)) : null, planError = '', lastCandidate = null, lastChecked = null, strippedCast = [];
   for (let planAttempt = 1; planAttempt <= 2 && !graph; planAttempt++) {
     try {
       const correction = planAttempt > 1 ? "\nPLAN BỊ TỪ CHỐI. Sửa đúng lỗi Contract sau, không mở tuyến mới:\n" + planError : "";
@@ -4595,6 +4965,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
     if (addedCast.length) chapterContract = Object.assign({}, chapterContract, { allowedCharacters: (chapterContract.allowedCharacters || []).concat(addedCast), canonicalCharacters: (chapterContract.canonicalCharacters || []).concat(addedCast) });
   }
 
+  const graphSnapshot = JSON.parse(JSON.stringify(graph));   // V14.8.3: kế hoạch gốc (trước rebalance) để lưu checkpoint
   // Rebalance ngân sách mềm về khoảng 5.000 từ, không áp vai trò cố định cho scene.
   const rawSum = graph.scenes.reduce((n, x) => n + Math.max(1, Number(x.targetWords) || 1), 0);
   let remaining = limits.target;
@@ -4631,7 +5002,19 @@ async function runAdaptiveChapterPipeline(o, deps) {
     ? String(priorChapters[priorChapters.length - 1].text || '').slice(-900)
     : '';
   const prevUnfinished = priorChapters.length > 0 && endsMidScene(String(priorChapters[priorChapters.length - 1].text || ''));   // V14.7.50
-  for (let i = 0; i < graph.scenes.length; i++) {
+  /* V14.8.3: khôi phục các scene đã xong từ checkpoint (không gọi model, không viết lại). */
+  const truncatedScenes = [];   // V14.8.6
+  let startIdx = 0;
+  if (resumeCp && resumeCp.scenes.length <= graph.scenes.length) {
+    resumeCp.scenes.forEach((rs, k) => {
+      pieces.push(rs.text); pieceScene.push(k); sceneStates.push(rs.state || { sceneId: rs.id });
+      sceneTelemetry.push({ sceneId: rs.id != null ? rs.id : (graph.scenes[k] && graph.scenes[k].id), status: 'accepted', restored: true, outputWords: countWords(rs.text), attempts: 0, retries: 0 });
+      previousTail = rs.text.slice(-1200);
+    });
+    Object.assign(beatLedger, resumeCp.beatLedger || {}); startIdx = resumeCp.scenes.length;
+    pushSceneWarn('Khôi phục checkpoint: ' + startIdx + '/' + graph.scenes.length + ' scene đã xong, không viết lại', true);
+  }
+  for (let i = startIdx; i < graph.scenes.length; i++) {
     let scene = graph.scenes[i];
     if (i === 0 && prevUnfinished) scene = Object.assign({}, scene, { targetWords: Math.max(Number(scene.targetWords) || 0, Math.min(3800, Math.round(limits.target * 0.5))) });   // V14.7.50: cảnh bỏ dở được trọn nhịp, không bị chốt vài trăm từ
     if (countWords(pieces.join('\n\n')) >= limits.maxAccept) break;
@@ -4677,6 +5060,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
           streaming: false
         });
         let rawTxt = String(r && r.text || '');
+        sceneMetric.finishReason = (r && r.finishReason) || null; sceneMetric.truncated = !!(r && (r.finishReason === 'length' || r.partial === true));   // V14.8.6: ghi nhận finishReason THẬT của lần viết scene
         rawDg = degenerationCheck(rawTxt);
         if (rawDg.bad) { const sv = salvageBeforeDegeneration(rawTxt); if (countWords(sv) >= Math.max(200, Math.round((Number(scene.targetWords) || 0) * 0.5)) && !degenerationCheck(sv).bad) { rawTxt = sv; rawDg = { bad: false, reasons: [] }; degenSalvaged = true; pushSceneWarn(scene.id + ': model sụp giữa chừng — đã cắt phần hỏng, giữ ' + countWords(sv) + ' từ đầu còn sạch', true); } }
         if (rawDg.bad && !degenSalvaged && sa >= maxTr) { const tr0 = trimRunOnDrift(rawTxt); if (tr0.trimmed && !degenerationCheck(tr0.text).bad) { rawTxt = tr0.text; rawDg = { bad: false, reasons: [] }; degenSalvaged = true; pushSceneWarn(scene.id + ': model lan man — đã cắt ' + tr0.trimmed + ' câu lê thê/lạc giọng ở lượt cuối, nên đọc lại', true); } }   // V14.7.46
@@ -4799,7 +5183,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
         let add = formatParagraphs(stripForeign(stripSceneLeaks(stripThinkingOutput(String(sr && sr.text || ''))))).trim();
         if (add) add = dropRepeatedParagraphs(accepted, add).trim();
         if (add && degenerationCheck(add).bad) { const sv2 = salvageBeforeDegeneration(add); add = countWords(sv2) >= 120 && !degenerationCheck(sv2).bad ? sv2 : ''; }
-        if (countWords(add) >= 120 && !isAssistantNotePara(add.split('\n')[0])) { accepted = accepted + '\n\n' + add; pushSceneWarn(scene.id + ': scene bị cắt sau khi model sụp → đã viết tiếp phần còn thiếu (+' + countWords(add) + ' từ)'); sceneMetric.salvageContinued = true; }
+        if (countWords(add) >= 120 && !isAssistantNotePara(add.split('\n')[0])) { accepted = accepted + '\n\n' + add; sceneMetric.truncated = !!(sr && sr.finishReason === 'length'); pushSceneWarn(scene.id + ': scene bị cắt sau khi model sụp → đã viết tiếp phần còn thiếu (+' + countWords(add) + ' từ)'); sceneMetric.salvageContinued = true; }
         else pushSceneWarn(scene.id + ': scene bị cắt sau khi model sụp và lượt viết tiếp không đạt — các mục nửa sau có thể thiếu, nên đọc lại');
       } catch (e) { pushSceneWarn(scene.id + ': scene bị cắt sau khi model sụp; lượt viết tiếp lỗi (' + String(e && e.message || '').slice(0, 80) + ')'); }
     }
@@ -4809,10 +5193,39 @@ async function runAdaptiveChapterPipeline(o, deps) {
         const fr = await callAI(buildHotFinishPrompt({ text: accepted, scene }), { maxTokens: 4000, temperature: 0.7, modelOverride: route.model, systemPrompt: SCENE_SYSTEM_PROMPT, frequency_penalty: 0.22, presence_penalty: 0.18, streaming: false });
         let add = formatParagraphs(stripForeign(stripSceneLeaks(stripThinkingOutput(String(fr && fr.text || ''))))).trim();
         if (add) add = dropRepeatedParagraphs(accepted, add).trim();
-        if (countWords(add) >= 120 && !degenerationCheck(add).bad && !isAssistantNotePara(add.split('\n')[0])) { accepted = accepted + '\n\n' + add; pushSceneWarn(scene.id + ': cảnh nóng đang dở → đã viết tiếp tới cao trào/dư âm (+' + countWords(add) + ' từ)'); sceneMetric.hotFinished = true; }
+        if (countWords(add) >= 120 && !degenerationCheck(add).bad && !isAssistantNotePara(add.split('\n')[0])) { accepted = accepted + '\n\n' + add; sceneMetric.truncated = !!(fr && fr.finishReason === 'length'); pushSceneWarn(scene.id + ': cảnh nóng đang dở → đã viết tiếp tới cao trào/dư âm (+' + countWords(add) + ' từ)'); sceneMetric.hotFinished = true; }
         else pushSceneWarn(scene.id + ': cảnh nóng có vẻ chưa khép (chưa thấy cao trào/dư âm) nhưng lượt viết tiếp không đạt — nên đọc lại');
       } catch (e) { pushSceneWarn(scene.id + ': cảnh nóng có vẻ chưa khép; lượt viết tiếp lỗi (' + String(e && e.message || '').slice(0, 80) + ')'); }
     }
+    /* V14.8.4: scene còn ngắn so với ngân sách hoặc còn thiếu sự kiện -> viết tiếp ĐÚNG scene này (tối đa N lượt, có giới hạn), không chờ bù cuối chương. */
+    if (deps.sceneContinuation !== false && !(st && st.sceneContinuation === false) && accepted && !skipScene) { // state.sceneContinuation=false: công tắc tắt của người dùng/test
+      const tgt = Number(scene.targetWords) || 0, maxCont = deps.sceneContinuationMax == null ? 2 : Math.max(0, Math.min(3, Number(deps.sceneContinuationMax) || 0));
+      let contFails = 0, contN = 0;
+      while (contN < (sceneMetric.truncated ? Math.max(maxCont, 3) : maxCont) && contFails < 2 && (tgt > 0 || sceneMetric.truncated) && timeLeft() > minSceneMs) {
+        const wasTrunc = !!sceneMetric.truncated;   // V14.8.6: scene bị cắt (finish_reason=length) PHẢI được viết tiếp, kể cả khi câu cuối có dấu câu
+        const curW = countWords(accepted), missN = (Array.isArray(scene.outlineItems) ? scene.outlineItems : []).filter(n => beatLedger[n] && !beatLedger[n].done); // chỉ mục ĐÃ được kiểm và thấy thiếu (chưa kiểm ≠ thiếu)
+        const isShort = curW < tgt * 0.85, needBeat = missN.length > 0 && curW < tgt * 1.1;
+        if (!isShort && !needBeat && !wasTrunc) break;
+        if (curW >= (Number(deps.sceneContinuationCap) || 3800) && !wasTrunc) break;
+        contN++; sceneMetric.continuations = (sceneMetric.continuations || 0) + 1;
+        const remaining = Math.max(250, Math.min(2200, Math.round(tgt - curW) || 350));
+        try {
+          const cr = await callAI(buildSceneContinuationPrompt({ scene, text: accepted, currentWords: curW, remaining, missingBeats: missN.map(n => itemsAll[n - 1]).filter(Boolean), eventsSoFar: sceneStates.map(x => x.handoff).filter(Boolean), prevTail: previousTail, nextScene: graph.scenes[i + 1] || null, truncated: wasTrunc }), { maxTokens: Math.min(6000, Math.ceil(remaining * 2.2) + 300), temperature: 0.6, modelOverride: route.model, systemPrompt: SCENE_SYSTEM_PROMPT, frequency_penalty: 0.25, presence_penalty: 0.18, streaming: false });
+          let add = formatParagraphs(stripForeign(stripSceneLeaks(stripThinkingOutput(String(cr && cr.text || ''))))).trim();
+          if (add) add = dropRepeatedParagraphs(accepted, add).trim();
+          if (add && degenerationCheck(add).bad) { const sv3 = salvageBeforeDegeneration(add); add = countWords(sv3) >= 100 && !degenerationCheck(sv3).bad ? sv3 : ''; }
+          const ov = add ? sceneParaphraseOverlap(accepted, add) : null;
+          const okAdd = add && countWords(add) >= (wasTrunc ? 20 : 100) && !isAssistantNotePara(add.split('\n')[0]) && !(ov && ov.hit >= 3 && ov.hit / Math.max(1, ov.total) >= 0.3) && validateSceneTextAgainstContract(add, chapterContract).ok;
+          if (!okAdd) { contFails++; pushSceneWarn(scene.id + ': lượt viết tiếp scene #' + contN + ' không đạt (ngắn/lặp/lệch cast) — bỏ qua'); continue; }
+          accepted = accepted + (endsCleanly(accepted) ? '\n\n' : ' ') + add; contFails = 0;
+          sceneMetric.truncated = !!(cr && cr.finishReason === 'length'); sceneMetric.finishReason = (cr && cr.finishReason) || sceneMetric.finishReason || null;
+          pushSceneWarn(scene.id + ': ĐÃ VIẾT TIẾP scene (+' + countWords(add) + ' từ, lượt ' + contN + ')', true);
+          if (missN.length) { const rc = await checkBeats(missN.map(n => ({ n, text: itemsAll[n - 1] })), add, route.model, 'scene'); if (rc) recordLedger(rc, scene.id); }
+        } catch (e) { contFails++; if (deps.warn) deps.warn('[AdaptiveScene] scene continuation failed', scene.id, e && e.message); pushSceneWarn(scene.id + ': lượt viết tiếp scene lỗi (' + String(e && e.message || '').slice(0, 80) + ')'); }
+      }
+    }
+    /* V14.8.6: scene vẫn còn bị cắt sau mọi lượt viết tiếp -> KHÔNG coi là hoàn thành (ledger 'truncated', chương INCOMPLETE). */
+    if (accepted && sceneMetric.truncated) { truncatedScenes.push(scene.id); pushSceneWarn(scene.id + ': scene bị CẮT (finish_reason=length) và chưa khép được sau các lượt viết tiếp — chương sẽ INCOMPLETE'); }
     if (pieces.length && accepted) { const so = seamOverlap(pieces[pieces.length - 1], accepted); if (so.warn) pushSceneWarn(scene.id + ': đoạn mở có thể kể lại việc scene trước vừa xảy ra (độ trùng ' + so.score + ') — nên đọc lại chỗ nối'); }   // V14.7.56: chỉ cảnh báo, không tự cắt (thử trên văn thật thì cắt tự động sẽ làm mất cả đoạn hợp lệ)
     pieces.push(accepted); pieceScene.push(i);
     sceneMetric.status = sceneKept.includes(scene.id) ? 'kept_with_warning' : (scenePatched.includes(scene.id) ? 'patched' : 'accepted');
@@ -4824,6 +5237,13 @@ async function runAdaptiveChapterPipeline(o, deps) {
       characters: scene.characters, mustChange: scene.mustChange,
       handoff: scene.handoff
     });
+    /* V14.8.3: checkpoint sau MỖI scene xong. Lỗi lưu không làm hỏng chương. */
+    if (typeof deps.onSceneDone === 'function' && !truncatedScenes.length) {   // V14.8.6: có scene bị cắt thì không lưu thêm checkpoint (giữ checkpoint tốt gần nhất)
+      try {
+        await deps.onSceneDone({ v: 1, sig: o.resumeSig || '', seq: pieces.length, savedAt: Date.now(), parts: o.resumeParts || null, graph: graphSnapshot,
+          scenes: pieces.map((t, k) => ({ index: pieceScene[k], id: (graph.scenes[pieceScene[k]] || {}).id, text: t, state: sceneStates[k] })), beatLedger: JSON.parse(JSON.stringify(beatLedger)) });
+      } catch (e) { if (deps.warn) deps.warn('[AdaptiveScene] onSceneDone failed', e && e.message); }
+    }
   }
   const clean = typeof deps.clean === 'function' ? deps.clean : (t => t);
   let text = clean(pieces.join('\n\n').trim()).trim();
@@ -4878,7 +5298,8 @@ async function runAdaptiveChapterPipeline(o, deps) {
   /* V14.4.4: sự kiện chính của Outline phải có ĐỦ trong chương. Nếu đối chiếu từ khóa thấy beat còn thiếu thì chạy tối đa 2 lượt bù RIÊNG cho beat đó, kể cả khi chương đã đủ từ. Bật bằng deps.outlineComplete === true. */
   const _castNames = [].concat(chapterContract.allowedCharacters || [], chapterContract.canonicalCharacters || []);
   let completionAttempts = 0;
-  while (topUpAttempts < 8 && topUpFails < 2) {
+  const legacyTopUp = deps.legacyTopUp === true || !!(st && st.legacyTopUp === true);   // V14.8.6: bù từ cuối chương KHÔNG còn là mặc định (dễ nối thêm sau đoạn kết); thiếu từ -> viết tiếp đúng scene, không đủ -> INCOMPLETE
+  while (legacyTopUp && topUpAttempts < 8 && topUpFails < 2) {
     const miss = ledgerMiss ? ledgerMiss.map(n => itemsAll[n - 1]) : (deps.outlineComplete === true ? outlineMissingBeats(chapterContract.chapterOutline, text, _castNames) : []);
     const needLen = wc < goal, needBeats = miss.length > 0 && completionAttempts < 2 && wc + 300 <= limits.maxAccept;
     if (!needLen && !needBeats) break;
@@ -4922,11 +5343,23 @@ async function runAdaptiveChapterPipeline(o, deps) {
       topUpFails++;
     }
   }
-  const underTarget = wc < limits.minAccept;
   const outlineMissing = ledgerMiss ? ledgerMiss.map(n => itemsAll[n - 1].slice(0, 90)) : deps.outlineCheck === false ? [] : outlineMissingBeats(chapterContract.chapterOutline, text, [].concat(chapterContract.allowedCharacters || [], chapterContract.canonicalCharacters || []));
+  /* V14.8.5: Final Quality Gate — kiểm 10 mục; lỗi cứng sửa xác định đúng scene (không viết lại cả chương), rồi kiểm lại. */
+  let gateRepaired = [], finalGate = null;
+  {
+    const lg0 = () => buildSceneLedger(graph.scenes, sceneTelemetry, pieces, pieceScene, beatLedger);
+    const gi = () => ({ text, pieces, pieceScene, graphScenes: graph.scenes, ledger: lg0(), minAccept: limits.minAccept, contract: chapterContract, endingAnchor: graph.endingAnchor, outlineMissing, truncatedScenes });
+    finalGate = runFinalQualityGate(gi());
+    if (deps.gateRepair !== false && finalGate.hardFail.some(h => h === 'noEnglishLeak' || h === 'noRepetition' || h === 'noDegeneration')) {
+      const rp = repairFailedScenes(text, pieces, pieceScene, graph.scenes, finalGate, clean);
+      if (rp.fixed.length) { text = rp.text; wc = countWords(text); gateRepaired = rp.fixed; finalGate = runFinalQualityGate(gi()); pushSceneWarn('Quality Gate: đã sửa xác định scene ' + rp.fixed.join(', '), true); }
+    }
+  }
+  const underTarget = wc < limits.minAccept;
   const beatLedgerOut = {}; Object.keys(beatLedger).forEach(k => { beatLedgerOut[k] = { done: !!beatLedger[k].done, sceneId: beatLedger[k].sceneId, evidence: String(beatLedger[k].evidence || '').slice(0, 120) }; });
-  const stats = { beatLedger: beatLedgerOut, beatChecks, beatRepaired, outlineMissing, outlineMap, scenes: pieces.length, plannedScenes: graph.scenes.length, topUpAttempts, dupDropped, sceneRetries, sceneRewritten, sceneWarnings, sceneKept, scenePatched, danglingTrimmed, sceneAiReviews, sceneTelemetry, strippedCast, addedCast, wordsAfterScenes, wordsBeforeClean, words: wc, seconds: Math.round((Date.now() - t0) / 1000) };
-  return { text, plan: 'V14 CHAPTER CONTRACT\n' + JSON.stringify(promptChapterContract(chapterContract)) + '\nADAPTIVE SCENE GRAPH\n' + JSON.stringify(Object.assign({}, graph, { requiredBeats, topUpAttempts })), underTarget, usedNsfw, timedOut, stats };
+  const ledgerOut = buildSceneLedger(graph.scenes, sceneTelemetry, pieces, pieceScene, beatLedger);
+  const stats = { beatLedger: beatLedgerOut, beatChecks, beatRepaired, outlineMissing, outlineMap, scenes: pieces.length, plannedScenes: graph.scenes.length, topUpAttempts, dupDropped, sceneRetries, sceneRewritten, sceneWarnings, sceneKept, scenePatched, danglingTrimmed, sceneAiReviews, sceneTelemetry, strippedCast, addedCast, wordsAfterScenes, wordsBeforeClean, words: wc, timedOut, underTarget, truncated: truncatedScenes.length > 0, truncatedScenes, qualityGate: { pass: finalGate.pass, hardFail: finalGate.hardFail, softFail: finalGate.softFail, failedScenes: finalGate.failedScenes, repaired: gateRepaired, checks: finalGate.checks }, resumedScenes: resumeCp ? startIdx : 0, sceneLedger: ledgerOut, sceneLedgerSummary: sceneLedgerSummary(ledgerOut), seconds: Math.round((Date.now() - t0) / 1000) };
+  return { text, plan: 'V14 CHAPTER CONTRACT\n' + JSON.stringify(promptChapterContract(chapterContract)) + '\nADAPTIVE SCENE GRAPH\n' + JSON.stringify(Object.assign({}, graph, { requiredBeats, topUpAttempts })), underTarget, usedNsfw, timedOut, truncated: truncatedScenes.length > 0, stats };
 }
 
 /* ========== V14.0.15 — Canon Diff / Gợi ý nhân vật / Sức khỏe truyện / Rà mâu thuẫn / Telemetry ========== */
@@ -6569,7 +7002,7 @@ function buildChapterContractForGeneration(st, chapterNumber, priorChapters){
   return { chapterNumber:n, arcGoal, chapterOutline:outlineLine, requiredBeats:required,
     outlineItems:(itemsInfo && itemsInfo.items.length >= 3) ? itemsInfo.items.slice(0, 10) : [], outlineMeta:(itemsInfo && itemsInfo.meta) || {},
     allowedCharacters:allowed, canonicalCharacters:known, knownCharacters:known,
-    forbiddenDrift:["Không đổi mục tiêu Arc/Outline của chương.","Không tự biến nhân vật ngoài allowed cast thành tuyến chính.","Không đổi nghề, tài nguyên, địa vị hoặc lớp vỏ sinh tồn của nhân vật chính.","Không mở tuyến vệ sĩ, khách sạn, shop váy cưới hoặc tuyến xã hội khác nếu Outline không ghi rõ."],
+    forbiddenDrift:["Không đổi mục tiêu Arc/Outline của chương.","Không tự biến nhân vật ngoài allowed cast thành tuyến chính.","Không đổi nghề, tài nguyên, địa vị hoặc lớp vỏ sinh tồn của nhân vật chính.","Không mở tuyến truyện, địa điểm hoặc nhân vật mới không liên quan nếu Outline không ghi rõ."],
     userBrief:[st && st.directive, st && st.nextChapterHint].filter(Boolean).join(" "),
     // Nguồn đối chiếu TÊN cho validator (không đưa vào prompt): toàn bộ Outline/Arc + Mệnh lệnh/Gợi ý + 2 chương gần nhất.
     // Nhân vật đã có tên trong Outline/chương trước nhưng chưa được hậu kỳ thêm vào Character Database vẫn hợp lệ.
@@ -6768,15 +7201,30 @@ async function generateAdaptiveWorkerChapter(job, c) {
     const text = [sc.purpose, (sc.beats || []).join(" "), sc.mustChange, sc.handoff, String(tail || "").slice(-800)].join("\n");
     return textHasNsfwKeyword(text) ? { model: routingNsfwModel, nsfw: true } : base;
   };
+  /* V14.8.8: WORKER TỰ XÁC MINH checkpoint. Bỏ qua hoàn toàn job.resumeSig/job.resumeParts do client gửi (client có thể gửi cặp tùy ý).
+     Chữ ký + các thành phần được tính lại từ storyState mà worker sắp dùng để viết (chapterResumeSigParts), và checkpoint phải do CHÍNH SERVER ký HMAC (khóa dẫn xuất từ JOB_SECRET). */
+  const _cpExtra = { modelNsfw: routingNsfwModel };
+  const _exParts = chapterResumeSigParts(state, chapterNumber, _cpExtra), _exSig = makeResumeSignature(_exParts);
+  let _resumeCp = null;
+  if (job.resumeCheckpoint) {
+    const _cp = job.resumeCheckpoint, _key = encryptionKey();
+    let _macOk = false;
+    try { _macOk = !!_key && typeof _cp.mac === "string" && _cp.mac.length === 64 && secretsEqual(_cp.mac, checkpointMac(checkpointMacPayload(_cp))); } catch (_) { _macOk = false; }
+    const _v = verifyResumeForJob(_cp, state, chapterNumber, _cpExtra, _macOk, _key ? "" : "JOB_SECRET chưa cấu hình — không thể xác thực checkpoint");
+    if (_v.trusted) _resumeCp = _cp;
+    else { job.resumeRejected = { at: Date.now(), reasons: _v.reasons.slice(0, 8) }; console.warn("[Checkpoint] TỪ CHỐI checkpoint chương " + chapterNumber + ": " + _v.reasons.join(" | ")); }   // giữ nguyên nội dung chương; viết lại theo luồng an toàn
+  }
   const res = await runAdaptiveChapterPipeline(
-    { context: mirrorContext, priorChapters: chapters, model, usingNsfw: isNsfw },
+    { context: mirrorContext, priorChapters: chapters, model, usingNsfw: isNsfw, resume: _resumeCp, resumeSig: _exSig, resumeParts: _exParts },
     {
       state, callAI, route, fallbackModel: job.model,
+      onSceneDone: async (cp) => { cp.chapter = chapterNumber; cp.originJobId = String(job.jobId || ""); cp.mac = checkpointMac(checkpointMacPayload(cp)); if (shouldReplaceCheckpoint(job.resumeCheckpoint, cp)) { job.resumeCheckpoint = cp; job.updatedAt = Date.now(); if (typeof job._persist === "function") await job._persist(); } },   // V14.8.3
       onSceneError: (id, msg) => { sceneApiError = String(id || "") + ": " + String(msg || "").replace(/\s+/g, " ").slice(0, 300); },
       buildContract: buildChapterContractForGeneration,
       requiredBeats: adaptiveRequiredBeatBlock,
       style: compactSceneStyleLock,
       timeLeft: left, minSceneMs: 80000, minTopUpMs: 80000,
+      sceneContinuation: !(job.storyState && job.storyState.sceneContinuation === false) && state.sceneContinuation !== false, // V14.8.4: công tắc tắt viết tiếp scene
       // V14.0.16: kiểm tra từng scene (code) luôn bật; rà AI từng scene chỉ khi người dùng bật `sceneAiReview`.
       sceneRetries: 1, outlineComplete: true, sceneAiReview: state.sceneAiReview === true, sceneBeatCheck: state.beatLedgerCheck === true, beatLedger: state.beatLedgerCheck === true, sceneReviewModel: modelForStep(state, "gate", model),
       // Dọn văn bản NGAY trong vòng bù từ để số từ đếm là số từ thật sau khi cắt lặp/rò tiếng Anh.
@@ -6786,6 +7234,7 @@ async function generateAdaptiveWorkerChapter(job, c) {
   );
   if (!res) throw new Error("SCENE_FAILED: lỗi API khi viết scene" + (sceneApiError ? " (" + sceneApiError + ")" : "") + " — không dùng writer cũ để tránh lệch Arc. Hãy thử lại.");
   if (res.rejected) throw new Error(res.reason);
+  if (!res.timedOut && !res.underTarget) job.resumeCheckpoint = null;   // V14.8.3: chương xong thì bỏ checkpoint; thiếu/hết giờ thì giữ để viết tiếp
   const issues = [];
   let text = formatParagraphs(stripForeign(stripThinkingOutput(String(res.text || ""))));
   { const dd = safeDedupeRepeatedScene(text); if (dd.length < text.length) { text = dd; issues.push("Đã cắt phần chương bị viết lặp lại từ đầu"); } }
@@ -6793,7 +7242,11 @@ async function generateAdaptiveWorkerChapter(job, c) {
   const cap = trimToWordLimit(text, maxWords);
   text = cap.text;
   if (cap.trimmed) issues.push("Đã khóa độ dài: tối đa " + maxWords + " từ");
-  if (!endsCleanly(text) && left() > 40000) {
+  /* V14.8.6: câu cuối bị cụt -> KHÔNG tự nhờ AI "khép chương" (thêm nội dung sau pipeline, lệch sổ cái). Chương thành INCOMPLETE để viết tiếp đúng scene.
+     Hành vi cũ chỉ còn khi bật cờ legacyCloseEnding. */
+  let endCut = false;
+  if (!endsCleanly(text) && state.legacyCloseEnding !== true) { endCut = true; issues.push("Câu cuối bị cụt — chương INCOMPLETE (không tự khép bằng AI; hãy viết tiếp đúng scene)"); }
+  if (!endsCleanly(text) && state.legacyCloseEnding === true && left() > 40000) {
     const closing = extractClosingBeat(state.nextChapterHint) || extractClosingBeat(state.directive);
     const ce = await closeDanglingEnding(job, text, closing, res.usedNsfw && routingNsfwModel ? routingNsfwModel : model, !!res.usedNsfw);
     text = ce.text;
@@ -6803,11 +7256,19 @@ async function generateAdaptiveWorkerChapter(job, c) {
   const _minW = adaptiveChapterWordLimits(state).minAccept;
   if (res.underTarget || wordCount < _minW) issues.push("Thiếu từ: " + wordCount + "/" + _minW + (res.timedOut ? " (hết thời gian job)" : ""));
   if (res.stats) issues.push("Adaptive: " + res.stats.scenes + "/" + res.stats.plannedScenes + " scene (" + res.stats.wordsBeforeClean + " từ thô → " + res.stats.wordsAfterScenes + " sau dọn), " + res.stats.topUpAttempts + " lượt bù từ, " + (res.stats.dupDropped ? "đã cắt " + res.stats.dupDropped + " đoạn viết lặp, " : "") + (res.stats.sceneRetries ? "kiểm scene: viết lại " + res.stats.sceneRetries + " lượt (" + (res.stats.sceneRewritten || []).join(", ") + "), " : "") + (res.stats.sceneAiReviews ? res.stats.sceneAiReviews + " lượt rà AI scene, " : "") + (res.stats.sceneWarnings && res.stats.sceneWarnings.length ? (() => { const sw = summarizeSceneWarnings(res.stats, 4); return (sw.patched.length ? "scene đã vá cục bộ: " + sw.patched.join(", ") + ", " : "") + (sw.kept.length ? "⚠ scene GIỮ dù AI rà báo (cần đọc lại): " + sw.kept.join(", ") + ", " : "") + "cảnh báo scene: " + sw.shown.join(" · ") + (sw.hidden > 0 ? " (+" + sw.hidden + " cảnh báo nữa)" : "") + ", "; })() : "") + (res.stats.addedCast && res.stats.addedCast.length ? "nhân vật có trong Outline/chương trước nhưng chưa có trong Character Database: " + res.stats.addedCast.join(", ") + ", " : "") + (res.stats.strippedCast && res.stats.strippedCast.length ? "đã gỡ vai ngoài Story Bible: " + res.stats.strippedCast.join(", ") + ", " : "") + (res.stats.outlineMap === "fallback" ? "kế hoạch cảnh của AI không khớp các mục Outline nên đã dựng cảnh theo từng mục Outline, " : "") + (res.stats.outlineMissing && res.stats.outlineMissing.length ? "⚠ Outline: chưa thấy trong truyện: " + res.stats.outlineMissing.slice(0, 4).map(x => "«" + String(x).slice(0, 70) + "»").join(" · ") + ", " : "") + (res.stats.danglingTrimmed && res.stats.danglingTrimmed.length ? "đã bỏ câu dở cuối scene: " + res.stats.danglingTrimmed.join(", ") + ", " : "") + res.stats.seconds + "s viết" + (res.timedOut ? " — DỪNG SỚM vì sắp hết thời gian job" : ""));
+  /* V14.8.6: Strict Completion ở worker — truncated lấy từ finishReason THẬT của pipeline (không hardcode), completed của job != COMPLETE của chương. */
+  const _truncated = !!res.truncated || endCut;
+  const completion = decideChapterCompletion({ wordCount, minAccept: _minW, stats: Object.assign({}, res.stats || {}, { timedOut: !!res.timedOut }), timedOut: !!res.timedOut, truncated: _truncated });
+  if (cap.trimmed) issues.push("Sổ cái scene tính trước khi khóa độ dài; tổng từ cuối = " + wordCount);
+  const _st = res.stats || {};
+  const adaptiveStats = { scenes: _st.scenes, plannedScenes: _st.plannedScenes, words: wordCount, timedOut: !!res.timedOut, underTarget: !!res.underTarget, truncated: _truncated, truncatedScenes: _st.truncatedScenes || [], outlineMissing: _st.outlineMissing || [], resumedScenes: _st.resumedScenes || 0, sceneLedger: _st.sceneLedger || [], sceneLedgerSummary: _st.sceneLedgerSummary || null, qualityGate: _st.qualityGate || null, sceneTelemetry: _st.sceneTelemetry || [], topUpAttempts: _st.topUpAttempts || 0 };
   const title = String(state.chapterTitle || state.currentChapterTitle || ("Chương " + chapterNumber)).trim() || ("Chương " + chapterNumber);
   const _sc = normalizeStoryControl(state);
   const control = { focus: normalizeChapterMatureFocus(state.chapterMatureFocus), maxMainEvents: _sc.maxMainEvents, maxNamedCharacters: _sc.maxNamedCharacters, noRetcon: _sc.noRetcon };
   return {
-    title, text, wordCount, truncated: false, plan: res.plan, continuityWarnings: [], versions: [],
+    title, text, wordCount, truncated: _truncated, plan: res.plan, continuityWarnings: [], versions: [],
+    completion: Object.assign({ checkedAt: Date.now(), textHash: chapterTextHash(text) }, completion), adaptiveStats,
+    status: completion.state === "COMPLETE" ? undefined : completion.state,   // INCOMPLETE/PAUSED/FAILED: không được coi là chương đã chấp nhận
     modelUsed: res.usedNsfw && routingNsfwModel ? routingNsfwModel : model, isNsfw: !!res.usedNsfw, routingModel: model,
     routingReason: job.forceNsfw ? "forced" : (hotKeyword ? "keyword" : (res.usedNsfw ? "scene" : "normal")),
     polished: false, summary: "", compressed: false, createdBy: "background-v14-adaptive", createdAt: Date.now(),
@@ -8163,6 +8624,8 @@ exports.handler = async (event) => {
       const n = Number(job.chapterNumber || job.storyState.chapters.length || 0);
       if (!n || !job.storyState.chapters[n - 1]) throw new Error("Không tìm thấy chương cần hậu kỳ: " + n);
       const chapter = job.storyState.chapters[n - 1];
+      { const _blk = chapterCanonBlockReason(chapter); // V14.8.7: xét cả completion.state lẫn status (mâu thuẫn => chặn); chấp nhận thủ công chỉ hiệu lực với đúng nội dung đã chấp nhận
+        if (_blk) throw new Error("Chương " + n + " chưa hoàn tất (" + _blk + ") — không chạy hậu kỳ/Sync Canon/Memory/World Bible. Hãy viết tiếp, sửa tay rồi duyệt, hoặc xác nhận vẫn duyệt."); }
       const newState = JSON.parse(JSON.stringify(job.storyState));
       const targetChapter = newState.chapters[n - 1];
       if (!targetChapter) throw new Error("Không tìm thấy chương trong snapshot hậu kỳ");
@@ -8258,6 +8721,7 @@ exports.handler = async (event) => {
     ["chapters", "characters", "locations", "items", "threads", "scenes", "timeline", "foreshadowing", "knowledgeLedger", "memoryEvents"].forEach(k => { if (!Array.isArray(job.storyState[k])) job.storyState[k] = []; });
     await store.setJSON(jobId, cleanJobForStore(job));
 
+    Object.defineProperty(job, "_persist", { value: async () => { await store.setJSON(jobId, cleanJobForStore(job)); }, enumerable: false, configurable: true }); // V14.8.3
     const chapter = await generateOneChapter(job);
     const n = job.storyState.chapters.length + 1;
     chapter.status = "DRAFTED";
@@ -8305,12 +8769,25 @@ exports.handler = async (event) => {
       draftState.chaptersSinceBackup = (draftState.chaptersSinceBackup || 0) + 1;
       job.status = "completed"; job.draftOnly = true;
       { const _short = (chapter.autoUpdateIssues || []).find(x => /^Thiếu từ:/.test(String(x)));   // V14.7.47: thiếu từ phải nổi lên ngay ở dòng trạng thái, không chỉ nằm trong banner
-        job.progress = (_short ? "⚠ " + _short + " — " : "") + "Đã viết nháp xong (" + chapter.wordCount + " từ) — chờ bạn duyệt rồi chạy hậu kỳ."; }
+        job.progress = chapter.completion && chapter.completion.state !== "COMPLETE"
+          ? "⏸ Nháp CHƯA HOÀN TẤT (" + chapter.completion.state + ": " + chapter.completion.reasons.join("; ") + ") — chưa được chạy hậu kỳ/Sync Canon; có thể viết tiếp hoặc tự sửa rồi duyệt."
+          : (_short ? "⚠ " + _short + " — " : "") + "Đã viết nháp xong (" + chapter.wordCount + " từ) — chờ bạn duyệt rồi chạy hậu kỳ.";
+        job.completionState = chapter.completion ? chapter.completion.state : null; job.incomplete = !!(chapter.completion && chapter.completion.state !== "COMPLETE"); }
       job.resultChapter = chapter; job.storyState = draftState;
       job.updatedAt = Date.now(); job.completedAt = Date.now();
       job.apiKey = null; job.apiKeyEncrypted = null;
       await store.setJSON(jobId, cleanJobForStore(job));
       return jsonResponse(200, { success: true, jobId, draftOnly: true, chapterTitle: chapter.title, wordCount: chapter.wordCount });
+    }
+    if (chapter.completion && chapter.completion.state !== "COMPLETE") {   // V14.8.6: job completed != chương COMPLETE; chưa đủ điều kiện thì không Quality Gate/Canon/Memory
+      const incState = JSON.parse(JSON.stringify(job.storyState));
+      incState.chapters.push(chapter); incState.currentChapterIndex = incState.chapters.length - 1;
+      job.status = "completed"; job.incomplete = true; job.completionState = chapter.completion.state;
+      job.progress = "⏸ Chương chưa hoàn tất (" + chapter.completion.state + ": " + chapter.completion.reasons.join("; ") + ") — bản nháp được giữ lại, chưa Sync Canon.";
+      job.resultChapter = chapter; job.storyState = incState;
+      job.updatedAt = Date.now(); job.completedAt = Date.now(); job.apiKey = null; job.apiKeyEncrypted = null;
+      await store.setJSON(jobId, cleanJobForStore(job));
+      return jsonResponse(200, { success: true, jobId, status: "completed", incomplete: true, completionState: chapter.completion.state, chapterTitle: chapter.title, wordCount: chapter.wordCount });
     }
     job.progress = "Đang chạy Quality Gate..."; job.updatedAt = Date.now(); await store.setJSON(jobId, cleanJobForStore(job));
     const gate = await runWorkerQualityGate(job, chapter, n);

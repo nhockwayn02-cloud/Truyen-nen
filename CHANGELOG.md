@@ -1,5 +1,83 @@
 # CHANGELOG — Xưởng Truyện AI
 
+## [V14.8.8] — Integrity: chấp nhận thủ công bắt buộc hash, worker tự xác minh checkpoint, scene ngắn bắt buộc
+- **P1-a `shared/core.js › chapterCanonBlockReason()`:** V14.8.7 cho qua khi `userAccepted===true` mà thiếu `acceptedTextHash`. Nay chấp nhận thủ công chỉ hợp lệ khi có hash, không rỗng, đúng `sha256:<64 hex>` và trùng chính xác `chapterTextHash(nội dung hiện tại)`. Dữ liệu cũ (V14.8.6) thiếu hash = chưa xác minh: bị chặn, KHÔNG tự tạo hash/COMPLETE. Thêm `invalidateStaleAcceptance()` (vô hiệu hóa chấp nhận thiếu/sai/lệch, giữ lịch sử, hash cũ chuyển sang `lastAcceptedTextHash`); client gọi trong `xtaEnsureChapterAcceptable` rồi hỏi duyệt lại. Cổng chung vẫn ở client (`startBackgroundPostProcess`, các nút duyệt/viết tiếp/hậu kỳ) và worker postprocess.
+- **P1-b Worker checkpoint (`write-chapter-background.js`, `shared/core.js`):** V14.8.7 chỉ kiểm `resumeParts.sigv===2` — chữ ký/parts do client gửi. Nay worker BỎ QUA `job.resumeSig/resumeParts`, tự tính `chapterResumeSigParts()` từ `storyState` sắp dùng để viết, và `verifyResumeForJob()` chỉ tin checkpoint khi: chữ ký == chữ ký tính lại, sigv hỗ trợ, MỌI thành phần parts khớp, đúng số chương, và checkpoint mang HMAC-SHA256 do CHÍNH SERVER ký (khóa dẫn xuất từ JOB_SECRET, `checkpointMac`) trên toàn bộ nội dung (scene, graph, sig, parts, chapter, origin). Client không tự dựng/sửa được checkpoint; không có JOB_SECRET => từ chối (có log). Từ chối thì ghi `job.resumeRejected`, viết lại theo luồng an toàn, không đụng nội dung chương.
+- **P2 `decideChapterCompletion()`:** scene `accepted` nhưng ngắn nghiêm trọng (vd 100/1000) trước đây vẫn COMPLETE + canonEligible. Nay `classifySceneShortfall()` + cấu hình tập trung `SCENE_SHORT_POLICY` (`hardFloorRatio 0.6`, `softWarnRatio 0.8`; ưu tiên `minWords` của scene nếu Scene Graph có): bắt buộc dưới sàn => INCOMPLETE kèm scene ID; 60–80% hoặc scene mềm (`targetKind:'soft'`) hoặc `allowShort:true` (chỉ khi đủ Required Beats, không bị cắt) => chỉ cảnh báo (`warnings`). Chỉ xét từng scene, không dùng tổng từ chương. Ledger thêm `minWords/targetKind/allowShort` (chỉ đọc từ Scene Graph).
+- **Hệ quả cần biết:** chương nóng có scene còn <60% mục tiêu sau các lượt viết tiếp sẽ thành INCOMPLETE (trước đây COMPLETE). Ngưỡng nằm ở `SCENE_SHORT_POLICY`.
+- **Test cập nhật vì thay đổi yêu cầu có chủ ý (không xóa test nào):** `tests/qa/worker_harness.js` đặt `JOB_SECRET` giả (worker chỉ tin checkpoint do server ký); `v14_8_7_strict_completion_and_signature` — stub thêm `invalidateStaleAcceptance` và thay kiểm tra `_cpTrusted` (sigv-only, đã bị thay bằng xác minh đầy đủ) bằng kiểm tra `verifyResumeForJob`.
+- **Test:** `v14_8_8_integrity` (39 ca). **Không đổi:** `app/layered-memory.js`, model chính/18+, `route`/`adaptiveSceneRoute`, 2000/4000, top-up mặc định tắt.
+- **Giới hạn:** toàn bộ test là MOCK. Checkpoint tạo bởi V14.8.7 trở về trước không có HMAC nên bị từ chối (mất khả năng tiếp tục ở scene dở, không mất chương). Nguồn "có thẩm quyền" của worker là storyState trong job + khóa server; worker không thể biết dữ liệu thật trên máy người dùng ngoài những gì client gửi lên.
+
+## [V14.8.7] — Strict Completion không tự nâng cấp + Chữ ký checkpoint băm toàn bộ chương trước
+- **P1 `app/client.js › xtaEnsureChapterAcceptable()`:** trước đây gọi `decideChapterCompletion({stats:null, truncated:!endsCleanly})` — chương INCOMPLETE/PAUSED chỉ cần đủ số từ + kết bằng dấu câu là bị chuyển COMPLETE (mất thông tin scene/Outline/truncated). Nay không còn đường đó: chỉ hai lối — đã đủ điều kiện/đã chấp nhận thủ công cho ĐÚNG nội dung hiện tại, hoặc người dùng bấm xác nhận (ghi `userAccepted`, `acceptedBy:'user'`, `acceptedTextHash`, lịch sử lý do; **state vẫn INCOMPLETE**, không giả COMPLETE). Sửa nội dung sau khi đã chấp nhận thì phải xác nhận lại.
+- **Thêm (`shared/core.js`):** `reevaluateChapterCompletion()` (không có `freshStats` đầy đủ từ pipeline/kiểm tra thật thì không bao giờ nâng; FAILED không tự nâng; giữ lý do + lịch sử), `chapterCanonBlockReason()` (xét cả `completion.state` lẫn `status`; mâu thuẫn => chặn), `applyManualAcceptance()`, `decideChapterCompletion` nay đọc thêm Scene Ledger (scene pending/rejected/truncated, thiếu sự kiện bắt buộc => INCOMPLETE). Client và worker ghi `completion.textHash`.
+- **Chặn đường vòng:** `startBackgroundPostProcess` (điểm chung client), nút viết tiếp và nút ☁ hậu kỳ (trước đây gán `status="APPROVED"` đè INCOMPLETE) đều qua `xtaEnsureChapterAcceptable`; worker postprocess dùng `chapterCanonBlockReason`.
+- **P2 `shared/core.js › chapterResumeSigParts()`:** dấu chương trước trước đây chỉ gồm độ dài + 200 ký tự đầu/cuối + status → sửa giữa chương (giữ độ dài) không đổi chữ ký. Nay băm SHA-256 toàn bộ văn bản (`chapterTextHash`, SHA-256 thuần JS, cùng kết quả client/worker; chỉ chuẩn hóa `\r\n`→`\n`) + status; thêm `sigv:2`.
+- **Tương thích checkpoint cũ:** chữ ký thuật toán cũ không khớp => bỏ (không dùng, không đụng nội dung chương); `validateResumeCheckpoint` yêu cầu có chữ ký và khớp; `diffResumeParts` báo "thuật toán cũ — không xác minh được"; worker không tin `resumeSig` từ client cũ (không có `sigv:2`), tự tính chữ ký mới. Dữ liệu không liên quan (nhân vật không được nhắc…) đổi thì checkpoint vẫn dùng.
+- **Không đổi:** `app/layered-memory.js`, model chính/18+, định tuyến (so sánh với V14.8.6 trong test), cơ chế 2000/4000, top-up mặc định vẫn TẮT.
+- **Test:** `v14_8_7_strict_completion_and_signature` (23 ca).
+- **Giới hạn:** chưa có nút "kiểm tra lại đầy đủ" riêng cho chương đã sửa tay; muốn COMPLETE phải chạy lại pipeline (có stats) — sửa tay chỉ đi được đường chấp nhận thủ công. Toàn bộ test là MOCK.
+
+## [V14.8.6] — Long Chapter Reliability Fix (sửa V14.8.5, không viết lại)
+- **A1 finishReason:** mỗi lần gọi scene ghi `finishReason`; `length`/`partial` => scene `truncated` (không tin dấu câu cuối). Viết tiếp ĐÚNG scene đó (tối đa 3 lượt khi bị cắt); còn cắt thì scene KHÔNG được tính xong, vào `truncatedScenes`, không lưu checkpoint mới. Worker không còn hardcode `truncated:false`.
+- **A2 Strict Completion:** nối vào client / worker / postprocess. Job `completed` ≠ chương COMPLETE. INCOMPLETE/PAUSED/FAILED: giữ bản nháp, không Quality Gate/Canon/Memory; postprocess từ chối (trừ khi `userAccepted`); client chặn trong `runCanonPostProcess`; nhãn trạng thái trên giao diện; vẫn sửa tay được.
+- **A3 Scene Continuation:** top-up cuối chương không còn mặc định (`legacyTopUp` để bật lại); không thêm chữ sau đoạn kết; ledger/pieces/text/số từ đồng bộ sau mỗi sửa.
+- **A4 Final Quality Gate:** `noDegeneration` liệt kê scene ID (gồm scene bị cắt); `repairFailedScenes` chỉ sửa đúng scene của từng kiểm tra; `noEventsAfterEnding` chỉ lỗi cứng khi có dấu kết rõ + nhiều chữ phía sau, dư âm hợp lệ không bị xóa.
+- **A5 Chữ ký checkpoint:** chương+Outline, mục tiêu độ dài, phiên bản Canon, nhân vật liên quan, World Bible, dấu chương trước, thiết lập model/định tuyến. Đổi bất kỳ mục nào => checkpoint cũ bị bỏ, báo đúng lý do. Nhân vật không liên quan đổi thì KHÔNG mất checkpoint.
+- **Không đổi:** `app/layered-memory.js`, model chính/18+, định tuyến, cấu trúc Character Database, giá trị cảnh nóng (2000 / 4000).
+- **Test:** `v14_8_6_long_chapter_reliability` (17), `v14_8_6_worker_reliability` (10). Ba test cũ (`v14_7_56`, `v14_worker_draft`, `v14_4_4`) và `worker_sweep` W3 được chỉnh để bật `legacyTopUp:true` — ý định giữ nguyên, không xóa test nào.
+- **Giới hạn:** toàn bộ test là MOCK; chưa kiểm với model thật, iPhone Safari, Netlify thật. Test định tuyến 18+ phía client là kiểm tra mã nguồn, không chạy trình duyệt.
+
+## [V14.8.5] — Final Quality Gate (giai đoạn 5/5 của V14.8)
+- **Nền:** V14.8.4.1 (gồm 14.8.1, 14.8.2, 14.8.4, 14.8.3); giữ nguyên giá trị cảnh nóng của người dùng (2000 / 4000).
+- **Thêm (`shared/core.js`):** `runFinalQualityGate()` — 10 kiểm tra cuối chương, mỗi lỗi gắn `sceneId`: **cứng** (chặn Canon): `minWords, requiredScenes, requiredBeats, noRepetition, noEnglishLeak, noDegeneration, sensibleEnding`; **mềm** (chỉ cảnh báo): `timeContinuity, characterConsistency, noEventsAfterEnding`. Hàm thuần, không gọi model.
+- **Sửa xác định đúng scene lỗi:** `repairFailedScenes()` (lọt tiếng Anh, đoạn lặp giữa scene, văn suy biến) — không gọi model, không viết lại chương, scene khác giữ nguyên từng chữ; kiểm lại sau khi sửa. Công tắc `deps.gateRepair=false`.
+- **Nối Strict Completion:** `stats.qualityGate`; lỗi cứng còn lại -> chương INCOMPLETE (lý do "Quality Gate: <mục> (scene …)"), không vào Canon/Memory. Mục mềm không chặn.
+- **Chưa làm / giới hạn:** lỗi thiếu từ/thiếu sự kiện vẫn do V14.8.4 xử lý (viết tiếp đúng scene); gate không tự viết lại scene bằng model. Kiểm "thời gian liên tục" mới là heuristic (quá 2 mốc giờ/scene), "sự kiện sau đoạn kết" dựa trên điểm neo kết chương. Chưa kiểm chứng với model thật.
+- **Test:** `v14_8_5_final_quality_gate` (12 ca).
+
+## [V14.8.4.1] — V14.8.3 Checkpoint & Resume (giai đoạn 4 của V14.8; xây trên V14.8.4)
+- **Hiện tượng:** job hết 15 phút/lỗi API/đóng trình duyệt giữa chừng thì mất các scene đã viết; viết lại tốn tiền lại từ đầu.
+- **Lõi (`shared/core.js`):** `makeResumeSignature`, `chapterResumeSig`, `validateResumeCheckpoint`, `shouldReplaceCheckpoint`. Pipeline: `deps.onSceneDone(cp)` sau MỖI scene xong (lỗi lưu không làm hỏng chương); `o.resume` + `o.resumeSig` khôi phục kế hoạch và các scene đã xong — không lập plan lại, không gọi model cho scene đã xong, không viết lại chữ. Checkpoint hỏng/khác chương/khác Outline bị bỏ. Sổ cái: `restored`, `checkpoint:'restored'`; `stats.resumedScenes`.
+- **Chống ghi đè/lưu trùng:** chỉ ghi checkpoint mới hơn (cùng chương: nhiều scene hơn; khác chương: `savedAt` mới hơn).
+- **Worker:** lưu `job.resumeCheckpoint` vào Blobs sau mỗi scene; nhận `resumeCheckpoint` từ `create-job` (giới hạn 2MB); xong chương đủ thì xóa; thiếu/hết giờ thì giữ. `job-status` chỉ trả checkpoint khi job đã dừng/hoàn tất hoặc treo > 4 phút (không dùng timer).
+- **Client:** lưu checkpoint vào `localStorage` (1 ô theo truyện, mọi thao tác có try/catch); khi bấm viết chương có checkpoint khớp thì hỏi "viết TIẾP / viết lại từ đầu"; xóa khi chương COMPLETE; đường job nền nhận checkpoint từ `job-status` rồi gửi kèm lần sau.
+- **Giới hạn đã biết:** checkpoint chỉ gồm scene đã xong (phần top-up/vá cuối chương chạy lại); bản nháp INCOMPLETE đã nằm trong danh sách chương nên đường job nền chỉ khôi phục khi viết lại đúng chương đó. Chưa kiểm chứng với model thật/iPhone Safari/Netlify thật.
+- **Test:** `v14_8_3_checkpoint_resume` (7 ca), `v14_8_3_worker_resume` (5 ca, gồm job lỗi API 500 giữa chừng rồi chạy tiếp). Harness QA cũ vẫn tắt viết tiếp scene mặc định.
+
+## [V14.8.4] — Scene Continuation: viết tiếp ĐÚNG scene (giai đoạn 3 của V14.8)
+- **Nền:** V14.8.2; giữ nguyên giá trị cảnh nóng của người dùng (2000 / 4000). Không có V14.8.3 trong bản này (Checkpoint làm sau, theo thứ tự đã duyệt).
+- **Hiện tượng:** model trả scene ngắn thì chỉ được bù ở CUỐI chương (top-up) — không biết scene nào thiếu, dễ lặp/phình đoạn kết.
+- **Thêm (`shared/core.js`):** `buildSceneContinuationPrompt()` và một bước trong pipeline: scene xong mà < 85% ngân sách từ, hoặc còn sự kiện Outline ĐÃ KIỂM và thấy thiếu (mục chưa kiểm không bị coi là thiếu), thì viết tiếp đúng scene đó (tối đa 2 lượt/scene, 2 lần hỏng liên tiếp thì dừng, bị chặn bởi thời gian job). Đầu vào: kế hoạch scene, đoạn kết hiện tại, sự kiện đã xảy ra, sự kiện còn thiếu, scene trước/sau, số từ còn lại. Chỉ khép scene khi sự kiện bắt buộc đã xong; không lặp, không thêm tình tiết mới, không viết sau đoạn kết. Phần viết tiếp đi qua cùng bộ lọc: bỏ đoạn lặp, cổng văn suy biến, trùng diễn đạt, hợp đồng cast. Scene đã xong KHÔNG bị viết lại.
+- **Công tắc:** `state.sceneContinuation = false` (client và worker) tắt hẳn bước này. Sổ cái V14.8.2 có thêm trường `continuations`.
+- **Không đổi:** top-up cuối chương vẫn còn làm dự phòng; salvage-continue và hot finish giữ nguyên.
+- **Test:** `v14_8_4_scene_continuation` (9 ca). Harness QA cũ (`tests/qa/worker_harness.js`) mặc định tắt viết tiếp scene để giữ nguyên baseline của các bài thử cũ vì scene giả của harness ngắn hơn mục tiêu — hành vi viết tiếp được kiểm riêng ở test mới.
+- **Chưa kiểm chứng:** hành vi thật với model thật (chỉ mock).
+
+## [V14.8.2] — Scene Word Ledger (giai đoạn 2 của V14.8)
+- **Nền:** V14.8.1; giữ nguyên giá trị cảnh nóng của người dùng (2000 / 4000).
+- **Thêm (`shared/core.js`):** `buildSceneLedger()` / `sceneLedgerSummary()` — sổ cái theo scene: `sceneId, targetWords, actualWords, status (accepted/patched/kept_with_warning/rejected/pending), retryCount, attempts, checkpoint (để trống, điền ở V14.8.3), completedBeats, missingBeats, shortfall, short`. Dựng từ dữ liệu pipeline đã có, đếm từ trên văn bản đã dọn, KHÔNG thêm lời gọi model nào. Ghi vào `stats.sceneLedger` và `stats.sceneLedgerSummary`.
+- **Không đổi:** luồng viết/retry/top-up giữ nguyên; ngân sách từ theo độ phức tạp vẫn do planner đặt `targetWords` (trần 3800/scene, tối đa 8 scene).
+- **Chưa làm:** hiển thị sổ cái trên giao diện; dùng sổ cái để tiếp đúng scene (V14.8.4).
+- **Test:** `v14_8_2_scene_ledger` (4 ca, gồm chạy pipeline bằng model giả). Toàn bộ test cũ vẫn PASS, sync-check OK.
+
+## [V14.8.1] — Strict Completion (giai đoạn 1 của V14.8)
+- **Nền:** V14.7.63 (backup: `BACKUP_V14_7_63_before_V14_8.zip`); giữ nguyên giá trị cảnh nóng của người dùng (2000 / 4000).
+- **Hiện tượng:** chương thiếu từ/scene/sự kiện (vd "Thiếu từ: 2417/3000 (hết thời gian job)") vẫn được lưu và thành Canon (`SYNCED_WITH_WARNINGS`).
+- **Thêm (`shared/core.js`):** `decideChapterCompletion()` trả COMPLETE / INCOMPLETE / PAUSED / FAILED (hàm thuần, không gọi model) và `canPromoteToCanon()`. Pipeline ghi thêm `timedOut`, `underTarget` vào `stats`.
+- **Sửa (`app/client.js`):** sau Quality Gate, chương không COMPLETE đi nhánh bản nháp (`chapterDrafts`), trạng thái INCOMPLETE/PAUSED/FAILED, không chạy cập nhật Canon/Memory/nhân vật; có nhãn trạng thái mới. INCOMPLETE/PAUSED/FAILED không bao giờ bị nâng thành COMPLETE.
+- **Không đổi:** chương cũ đã lưu giữ nguyên trạng thái; chưa có Checkpoint/Resume (V14.8.3) nên PAUSED hiện chỉ đánh dấu, chưa có nút "Tiếp tục viết".
+- **Test:** `v14_8_1_strict_completion` (14 ca). Toàn bộ test cũ vẫn PASS (170 dòng PASS), sync-check OK.
+
+## [V14.7.63] — Luật chống lệch tuyến viết chung, không nhắm vào tuyến cụ thể
+- **Nền:** V14.7.62; giá trị cảnh nóng của người dùng giữ nguyên (2000 / 4000); không đụng `shared/core.js`.
+- **Hiện tượng:** luật "Không mở tuyến vệ sĩ, khách sạn, shop váy cưới hoặc tuyến xã hội khác nếu Outline không ghi rõ" xuất hiện trong prompt mọi chương. Luật này KHÔNG nằm trong ô Quy Tắc Nâng Cao của người dùng mà được viết cứng trong mã (`forbiddenDrift` mặc định và `adaptiveForbiddenDrift`, có từ truyện cũ), nên sửa ô rule không ảnh hưởng. Việc nêu tên cụ thể còn có thể gợi chính các tuyến đó cho model.
+- **Sửa (`app/client.js`):** đổi cả hai chỗ thành "Không mở tuyến truyện, địa điểm hoặc nhân vật mới không liên quan nếu Outline (chương) không ghi rõ", không nêu tên tuyến nào. Vẫn giữ luật không rời mục tiêu Arc và không tự thêm nhân vật mới thành tuyến chính.
+- **Không đổi:** `DRIFT_TOPICS` trong `shared/core.js` (bộ kiểm plan theo chủ đề) vẫn còn nhưng chỉ kích hoạt khi chính luật nêu đúng các chủ đề đó, nên với luật mới nó không còn hiệu lực. Để nguyên để không đụng test cũ.
+- **Test:** `v14_7_63_generic_drift_rule` (4 ca).
+- **Giới hạn:** chương đã lưu giữ hợp đồng cũ (chỉ ảnh hưởng chương cũ). Chưa chạy với model thật.
+
 ## [V14.7.62] — Quét quan hệ nhân vật: sửa gốc rễ "model không trả quan hệ"
 - **Nền:** V14.7.61. Giá trị cảnh nóng của người dùng giữ nguyên (tối thiểu 2000, Hot Finish 4000). Không đụng `shared/core.js`.
 - **Hiện tượng (từ JSON thật của người dùng, 7 chương đã SYNCED):** cả 4 nhân vật gần như KHÔNG có quan hệ nào (1 dòng rỗng + 3 danh sách rỗng) dù đã viết nhiều chương → sơ đồ trống. Chương 1–4 còn cờ `NV`.

@@ -20,6 +20,7 @@ const GRAPH = JSON.stringify({ chapterGoal: 'Lan giữ hồ sơ', endingAnchor: 
 function mkDeps(scenePlan, extra) {
   const calls = []; let sceneCall = 0;
   const deps = Object.assign({
+    legacyTopUp: true,   // V14.8.6: test này kiểm nội dung lượt BÙ CUỐI CHƯƠNG (legacy) — không còn mặc định; nhánh mặc định có test riêng
     state: { minChapterWords: 5000, characters: [{ name: 'Lan' }, { name: 'Kim Chi' }], arcs: [{ id: 'a', name: 'A', goal: 'Lan giữ hồ sơ', active: true }] },
     buildContract: () => JSON.parse(JSON.stringify(contract)), requiredBeats: () => '', style: () => '', route: () => ({ model: 'm', nsfw: false }),
     callAI: async (prompt, o) => {

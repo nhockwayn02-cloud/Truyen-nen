@@ -43,6 +43,8 @@ exports.handler = async (event) => {
       completedAt:job.completedAt||null,
       error:job.error||null,
       resultChapter:job.resultChapter||null,
+      resumeCheckpoint:(job.resumeCheckpoint && (job.status==="failed"||job.status==="completed"||(job.status==="running" && Date.now()-(Number(job.updatedAt)||0)>240000)))?job.resumeCheckpoint:null, // V14.8.3: chỉ trả khi job đã dừng/hết hạn
+
       qualityGateFailed:!!job.qualityGateFailed,
       draftOnly:!!job.draftOnly,
       postProcessStatus:job.postProcessStatus||null,

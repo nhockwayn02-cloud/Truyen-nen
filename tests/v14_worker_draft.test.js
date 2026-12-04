@@ -91,7 +91,7 @@ async function run(name, extra = {}, stateExtra = {}) {
 
   // 1b2) Model viết scene ngắn (~3.000 từ) + lượt bù đầu hỏng (quá ngắn): vẫn phải bù tới >= 4.500 từ, không dừng ở ~4.100
   shortScenes = true; topUpCalls = 0;
-  r = await run("draft_short", { draftOnly: true, quickCheck: false });
+  r = await run("draft_short", { draftOnly: true, quickCheck: false }, { sceneContinuation: false, legacyTopUp: true }); /* V14.8.4/V14.8.6: ca này kiểm tra nhánh bù cuối chương (legacy, không còn mặc định); viết tiếp scene có test riêng */
   shortScenes = false;
   assert(r.job.resultChapter, "draft_short phải xong: " + r.job.error);
   assert(r.job.resultChapter.wordCount >= 4500, "chương phải bù đủ >= 4.500 từ, đang là " + r.job.resultChapter.wordCount + " " + JSON.stringify(r.job.resultChapter.autoUpdateIssues));
