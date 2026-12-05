@@ -76,6 +76,12 @@ function normalizeName(s) {
   return (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
 }
 
+/* V14.8.9: danh xưng đứng đầu tên ("Chị Trang", "ông A", "thằng Nhân"). CHỈ dùng để GỢI Ý gộp (người dùng xác nhận) và để đưa NV vào roster hậu kỳ — không tự động gộp. */
+const HONORIFIC_PREFIXES_EXT = ['chi','anh','em','co','bac','chu','di','cau','mo','thim','ong','ba','thay','sep','lao','ga','thang','con','ten','nang','cu','ngai','gia'];
+const _HONORIFIC_EXT_SET = new Set(HONORIFIC_PREFIXES_EXT);
+function honorificCore(name) { const t = normalizeName(name).split(' ').filter(Boolean); while (t.length > 1 && _HONORIFIC_EXT_SET.has(t[0])) t.shift(); return t.join(' '); }
+function hasHonorificPrefix(name) { return honorificCore(name) !== normalizeName(name).split(' ').filter(Boolean).join(' '); }
+
 function chapterWordLimits(st) {
   // Client gọi không tham số (dùng state toàn cục); worker truyền state của job.
   if (!st && typeof state !== "undefined") st = state;
@@ -97,6 +103,28 @@ function chapterWordLimits(st) {
   }
   return { target: 5000, minAccept: 4500, maxAccept: 5500, hardMax: 5600 };
 }
+
+/* V14.8.10 CHAPTER WORD POLICY — MỘT chính sách số từ duy nhất cho mọi tầng (Completion/Quality/Canon/Audit, client + worker).
+   Dựng từ chapterWordLimits (giữ nguyên thiết lập người dùng: "Độ dài mục tiêu" ±500 hoặc min/max riêng):
+     minWords = ngưỡng TỐI THIỂU bắt buộc (dưới mức này không bao giờ COMPLETE); targetWords = mục tiêu; maxWords = trần cảnh báo; hardMaxWords = trần cứng.
+   requireTarget (công tắc "Bắt buộc đạt mục tiêu"): minWords hiệu lực = targetWords. Tối thiểu và mục tiêu là hai khái niệm KHÁC NHAU, không dùng thay nhau. */
+function chapterWordPolicy(st) {
+  const l = chapterWordLimits(st), req = !!(st && st.requireTargetWords === true);
+  const base = Math.max(0, Math.floor(l.minAccept)), target = Math.round(l.target);
+  return { minWords: req ? Math.max(base, target) : base, baseMinWords: base, targetWords: target, maxWords: Math.round(l.maxAccept), hardMaxWords: Math.round(l.hardMax), requireTarget: req };
+}
+/* Phân loại số từ của VĂN BẢN CUỐI theo chính sách. Hàm thuần. level: below_min | min_met | target_met | above_max | above_hard. */
+function evaluateWordPolicy(words, policy) {
+  const w = Math.max(0, Math.floor(Number(words) || 0)), p = policy || {};
+  const min = Math.max(0, Math.floor(Number(p.minWords) || 0)), target = Math.max(0, Math.floor(Number(p.targetWords) || 0));
+  const max = Math.floor(Number(p.maxWords) || 0), hard = Math.floor(Number(p.hardMaxWords) || 0);
+  const belowMin = !!min && w < min, aboveHard = !!hard && w > hard, aboveMax = !!max && w > max;
+  const targetMet = !belowMin && (!target || w >= target);
+  const level = belowMin ? 'below_min' : aboveHard ? 'above_hard' : aboveMax ? 'above_max' : targetMet ? 'target_met' : 'min_met';
+  return { words: w, level, belowMin, targetMet, aboveMax, aboveHard, blocked: belowMin || aboveHard, min, target, max, hardMax: hard };
+}
+/* NGUỒN DUY NHẤT của số từ cuối cùng của một chương: đếm trên ch.text hiện tại. AdaptiveStats.words / SceneLedger.actualWords chỉ là thống kê quá trình sinh. */
+function finalChapterWordCount(ch) { return countWords(String(ch && ch.text || '')); }
 
 // V13: số scene và chức năng scene do diễn biến quyết định, không gán vai trò cố định.
 function adaptiveChapterWordLimits(st) {
@@ -142,9 +170,13 @@ function decideChapterCompletion(info) {
   const minAccept = Math.max(0, Math.floor(Number(info.minAccept) || 0));
   const stats = info.stats || {};
   const reasons = [];
+  /* V14.8.10: chính sách số từ thống nhất. Nếu không truyền policy thì dựng từ minAccept (tương thích ngược). Số từ LUÔN là số từ của văn bản cuối (info.wordCount). */
+  const policy = info.policy && typeof info.policy === 'object' ? info.policy : { minWords: minAccept };
+  const wp = evaluateWordPolicy(words, policy);
   if (info.failed || info.rejected) return { state: "FAILED", canonEligible: false, resumable: false, reasons: [String(info.reason || (info.rejected ? "bị từ chối" : "lỗi")).slice(0, 200)] };
   if (words < 1) return { state: "FAILED", canonEligible: false, resumable: false, reasons: ["không có văn bản"] };
-  if (minAccept && words < minAccept) reasons.push("thiếu từ: " + words + "/" + minAccept);
+  if (wp.belowMin) reasons.push("thiếu từ: " + words + "/" + wp.min + (policy.requireTarget ? " (chế độ bắt buộc đạt mục tiêu)" : ""));
+  if (wp.aboveHard) reasons.push("vượt giới hạn cứng: " + words + "/" + wp.hardMax + " từ");
   const planned = Number(stats.plannedScenes) || 0, written = Number(stats.scenes) || 0;
   if (planned && written && written < planned) reasons.push("thiếu scene: " + written + "/" + planned);
   const miss = Array.isArray(stats.outlineMissing) ? stats.outlineMissing : [];
@@ -156,16 +188,20 @@ function decideChapterCompletion(info) {
   const ledPend = led.filter(x => x && (x.status === 'pending' || x.status === 'rejected' || x.status === 'truncated')).map(x => x.sceneId);
   if (ledPend.length) reasons.push("scene chưa hoàn thành: " + ledPend.join(", "));
   const warnings = [], shortHard = [];
-  led.forEach(x => { const c = classifySceneShortfall(x); if (c.severity === 'hard') shortHard.push(x.sceneId + ' (' + c.actual + '/' + (c.target || c.floor) + ' từ, tối thiểu ' + Math.round(c.floor) + ')'); else if (c.severity === 'soft') warnings.push('scene ngắn hơn mục tiêu (' + c.kind + '): ' + x.sceneId + ' (' + c.actual + '/' + (c.target || c.floor) + ' từ)'); });
+  /* V14.8.10: sổ cái cũ (nội dung đã bị sửa sau khi ghi sổ) -> KHÔNG dùng số từ trong sổ để xét thiếu từ scene; vẫn giữ các chặn scene chưa xong/thiếu sự kiện. */
+  if (info.staleLedger !== true) led.forEach(x => { const c = classifySceneShortfall(x); if (c.severity === 'hard') shortHard.push(x.sceneId + ' (' + c.actual + '/' + (c.target || c.floor) + ' từ, tối thiểu ' + Math.round(c.floor) + ')'); else if (c.severity === 'soft') warnings.push('scene ngắn hơn mục tiêu (' + c.kind + '): ' + x.sceneId + ' (' + c.actual + '/' + (c.target || c.floor) + ' từ)'); });
   if (shortHard.length) reasons.push('scene bắt buộc thiếu nghiêm trọng so với mục tiêu: ' + shortHard.join('; '));
   const ledBeat = led.filter(x => x && Number(x.actualWords) > 0 && Array.isArray(x.missingBeats) && x.missingBeats.length).map(x => x.sceneId);
   if (ledBeat.length) reasons.push("thiếu sự kiện bắt buộc trong scene: " + ledBeat.join(", "));
   const trSc = Array.isArray(stats.truncatedScenes) ? stats.truncatedScenes : [];
   if (info.truncated || trSc.length) reasons.push("văn bản bị cắt cụt (finish_reason=length)" + (trSc.length ? ": scene " + trSc.join(", ") : ""));
-  if (!reasons.length) return { state: "COMPLETE", canonEligible: true, resumable: false, reasons: [], warnings };
+  if (!wp.belowMin && !wp.targetMet && wp.target) warnings.push("chưa đạt số từ mục tiêu: " + words + "/" + wp.target);
+  if (wp.aboveMax && !wp.aboveHard) warnings.push("vượt số từ tối đa: " + words + "/" + wp.max);
+  const wordInfo = { wordCount: words, wordPolicy: wp };
+  if (!reasons.length) return Object.assign({ state: "COMPLETE", canonEligible: true, resumable: false, reasons: [], warnings }, wordInfo);
   const paused = !!(info.timedOut || stats.timedOut);
   if (paused) reasons.push("hết thời gian job");
-  return { state: paused ? "PAUSED" : "INCOMPLETE", canonEligible: false, resumable: true, reasons: reasons, warnings };
+  return Object.assign({ state: paused ? "PAUSED" : "INCOMPLETE", canonEligible: false, resumable: true, reasons: reasons, warnings }, wordInfo);
 }
 function canPromoteToCanon(completion) { return !!(completion && completion.state === "COMPLETE" && completion.canonEligible === true); }
 /* V14.8.7: SHA-256 thuần JS (đồng bộ, không phụ thuộc crypto/Web API) — cùng kết quả ở client và worker. Dùng cho dấu nội dung chương. */
@@ -230,7 +266,12 @@ function chapterCanonBlockReason(ch) {
   if (!ch) return '';
   const cs = String(ch.completion && ch.completion.state || '').toUpperCase(), st = String(ch.status || '').toUpperCase();
   const bad = [cs, st].find(x => /^(INCOMPLETE|PAUSED|FAILED)$/.test(x));
-  if (!bad) return '';
+  if (!bad) {
+    /* V14.8.10: COMPLETE/canonEligible chỉ đúng với nội dung đã được kiểm tra. Nội dung đã đổi (hash lệch) mà chưa được kiểm tra lại => KHÔNG tin trạng thái cũ. Dữ liệu cũ không có textHash: không chặn (tương thích ngược). */
+    const c0 = ch.completion;
+    if (c0 && cs === 'COMPLETE' && typeof c0.textHash === 'string' && c0.textHash && c0.textHash !== chapterTextHash(ch.text)) return 'COMPLETE cũ (nội dung đã sửa sau lần kiểm tra — cần kiểm tra lại, không dùng trạng thái cũ)';
+    return '';
+  }
   const c = ch.completion || {};
   /* V14.8.8: chấp nhận thủ công chỉ hợp lệ khi ĐỒNG THỜI: userAccepted===true, có acceptedTextHash, không rỗng, đúng định dạng sha256:<64 hex>,
      và trùng CHÍNH XÁC chapterTextHash(nội dung hiện tại). Thiếu/sai/lệch => chặn (dữ liệu cũ thiếu hash = chưa xác minh, KHÔNG tự tạo hash thay người dùng). */
@@ -250,6 +291,88 @@ function invalidateStaleAcceptance(ch, now) {
   if (c.acceptedTextHash) { out.lastAcceptedTextHash = c.acceptedTextHash; delete out.acceptedTextHash; }
   return out;
 }
+/* V14.8.10 ĐỒNG BỘ CHỈ SỐ CUỐI từ VĂN BẢN HIỆN TẠI (nguồn chuẩn duy nhất). Gọi sau MỌI thao tác có thể đổi ch.text (sinh, viết tiếp, ghép cảnh, hậu xử lý, AI sửa, sửa tay, khôi phục bản cũ, nhập dữ liệu).
+   - wordCount luôn = đếm trên ch.text (không lấy AdaptiveStats.words / SceneLedger.actualWords).
+   - Nếu hash nội dung khác completion.textHash: vô hiệu chấp nhận thủ công cũ, chạy lại Completion Gate trên văn bản hiện tại, cập nhật textHash. KHÔNG bao giờ nâng INCOMPLETE/PAUSED/FAILED lên COMPLETE chỉ vì sửa chữ; COMPLETE cũ chỉ giữ nếu gate vẫn đạt với văn bản mới.
+   - Không đụng ch.text, Memory, World Bible. Trả về {changed, words, hash, stale, downgraded, auditStale, fields}. Chương cũ không có completion: chỉ cập nhật wordCount. */
+function syncChapterFinalMetrics(ch, st, opts) {
+  opts = opts || {}; const now = Number(opts.now) || Date.now();
+  if (!ch || typeof ch !== 'object') return { changed: false, fields: [] };
+  const text = String(ch.text || ''), words = countWords(text), hash = chapterTextHash(text), fields = [];
+  if (ch.wordCount !== words) { ch.wordCount = words; fields.push('wordCount'); }
+  const sig = hash + ':' + words;
+  const c0 = ch.completion, hadSig = ch.finalMetrics && ch.finalMetrics.sig === sig;
+  let stale = false, downgraded = false;
+  if (c0 && typeof c0 === 'object') {
+    stale = !!(c0.textHash && c0.textHash !== hash);
+    const acceptedStale = c0.userAccepted === true && c0.acceptedTextHash !== hash;
+    if (stale || acceptedStale) {
+      const hist = Array.isArray(c0.history) ? c0.history.slice() : [];
+      let nc = Object.assign({}, c0);
+      if (acceptedStale) { nc.userAccepted = false; nc.acceptanceInvalidated = { at: now, reason: 'nội dung đổi sau khi chấp nhận' }; if (nc.acceptedTextHash) { nc.lastAcceptedTextHash = nc.acceptedTextHash; delete nc.acceptedTextHash; } hist.push({ at: now, state: c0.state || '', event: 'acceptance_invalidated' }); fields.push('acceptance'); }
+      if (stale) {
+        const prev = String(c0.state || ch.status || '').toUpperCase(), policy = chapterWordPolicy(st);
+        let re;
+        if (/^(INCOMPLETE|PAUSED|FAILED)$/.test(prev)) {
+          /* đã chưa hoàn tất: sửa chữ không nâng cấp; chỉ làm mới dấu nội dung + số từ + thêm lý do số từ nếu cần */
+          const wp = evaluateWordPolicy(words, policy), reasons = (Array.isArray(c0.reasons) ? c0.reasons.slice() : []).filter(r => !/^(thiếu từ|vượt giới hạn cứng)/.test(String(r)));
+          if (wp.belowMin) reasons.push('thiếu từ: ' + words + '/' + wp.min); if (wp.aboveHard) reasons.push('vượt giới hạn cứng: ' + words + '/' + wp.hardMax + ' từ');
+          re = { state: prev, canonEligible: false, resumable: prev !== 'FAILED', reasons, warnings: Array.isArray(c0.warnings) ? c0.warnings : [], wordCount: words, wordPolicy: wp };
+        } else {
+          const stats = Object.assign({}, ch.adaptiveStats || {});
+          re = decideChapterCompletion({ wordCount: words, policy, stats, staleLedger: true, truncated: !endsCleanly(text), timedOut: false });
+          if (re.state !== 'COMPLETE') downgraded = true;
+        }
+        hist.push({ at: now, state: re.state, event: 'recomputed_after_edit', words, reasons: (re.reasons || []).slice(0, 6) });
+        nc = Object.assign(nc, re, { textHash: hash, checkedAt: now, editedSinceCheck: true, previousState: prev, history: hist.slice(-20) });
+        fields.push('completion');
+        if (re.state !== 'COMPLETE' && ch.status !== re.state) { ch.status = re.state; fields.push('status'); }
+        if (ch.truncated === true && endsCleanly(text)) { ch.truncated = false; fields.push('truncated'); }
+      } else nc.history = hist.slice(-20);
+      ch.completion = nc;
+    }
+  }
+  if (ch.adaptiveStats && typeof ch.adaptiveStats === 'object' && ch.adaptiveStats.finalWords !== words) { ch.adaptiveStats.finalWords = words; }   // thống kê sinh giữ nguyên .words; chỉ thêm số từ cuối
+  const auditStale = !!(ch.postWriteAudit && Number(ch.postWriteAudit.wordCount) !== words) || (stale && !!ch.postWriteAudit);
+  ch.finalMetrics = { sig, words, hash, at: hadSig && ch.finalMetrics ? ch.finalMetrics.at : now };
+  return { changed: fields.length > 0, words, hash, stale, downgraded, auditStale, fields };
+}
+
+/* V14.8.10 TRẠNG THÁI HẬU KỲ — tổng hợp từ trạng thái THỰC của từng tác vụ (không mảng rỗng mặc định).
+   Bắt buộc: NV, Thế giới, Status, Memory, Summary, Continuity. Tùy chọn: Scene, Gợi ý chương sau.
+   Trạng thái tác vụ: DONE | FAILED (bắt buộc lỗi) | OPTIONAL_FAILED (tùy chọn lỗi) | SKIPPED.
+   overall: DONE | DONE_WITH_WARNINGS (chỉ tác vụ tùy chọn lỗi) | PARTIAL (có tác vụ bắt buộc lỗi) | FAILED (toàn bộ bắt buộc lỗi hoặc gói hậu kỳ lỗi). */
+const POSTPROCESS_MANDATORY = ['Summary', 'NV', 'Thế giới', 'Status', 'Memory', 'Continuity'];
+const POSTPROCESS_OPTIONAL = ['Scene', 'Gợi ý chương sau'];
+function postProcessTaskStatus(label, ok, skipped) {
+  if (skipped) return 'SKIPPED';
+  if (ok) return 'DONE';
+  return POSTPROCESS_OPTIONAL.indexOf(label) >= 0 ? 'OPTIONAL_FAILED' : 'FAILED';
+}
+/* Ghi một tác vụ: giữ lịch sử retry; thành công sau lỗi => trạng thái cuối DONE + không còn lỗi cũ (lỗi cũ nằm trong history). Hàm thuần: trả entry mới. */
+function recordPostProcessTask(prev, label, ok, info) {
+  info = info || {}; const p = prev && typeof prev === 'object' ? prev : {}, now = Number(info.now) || Date.now();
+  const status = postProcessTaskStatus(label, !!ok, info.skipped === true), hist = Array.isArray(p.history) ? p.history.slice() : [];
+  if (p.status && (p.status !== status || p.error)) hist.push({ at: Number(p.finishedAt) || 0, status: p.status, error: p.error || null });
+  return { status, finishedAt: now, error: (status === 'DONE' || status === 'SKIPPED') ? null : (info.error ? String(info.error).slice(0, 300) : null), attempts: (Number(p.attempts) || 0) + (info.skipped ? 0 : 1), history: hist.slice(-10) };
+}
+function summarizePostProcessTasks(tasks, opts) {
+  opts = opts || {}; const t = tasks && typeof tasks === 'object' ? tasks : {};
+  const failedTasks = [], optionalFailedTasks = [], skippedTasks = [], doneTasks = [];
+  Object.keys(t).forEach(k => {
+    const raw = String(t[k] && t[k].status || '').toUpperCase(), opt = POSTPROCESS_OPTIONAL.indexOf(k) >= 0;
+    if (raw === 'DONE') doneTasks.push(k); else if (raw === 'SKIPPED') skippedTasks.push(k);
+    else if (raw === 'FAILED' || raw === 'OPTIONAL_FAILED') (opt ? optionalFailedTasks : failedTasks).push(k);
+  });
+  const mandatoryKnown = POSTPROCESS_MANDATORY.filter(k => t[k]);
+  const allMandatoryFailed = mandatoryKnown.length > 0 && mandatoryKnown.every(k => failedTasks.indexOf(k) >= 0);
+  let overall = 'DONE';
+  if (opts.packageFailed === true || allMandatoryFailed) overall = 'FAILED';
+  else if (failedTasks.length) overall = 'PARTIAL';
+  else if (optionalFailedTasks.length) overall = 'DONE_WITH_WARNINGS';
+  return { overall, status: overall === 'DONE_WITH_WARNINGS' ? 'DONE' : overall, failedTasks, optionalFailedTasks, skippedTasks, doneTasks };
+}
+
 /* Ghi nhận chấp nhận thủ công: KHÔNG đổi state thành COMPLETE, giữ lý do lỗi + lịch sử. Hàm thuần: trả về completion mới. */
 function applyManualAcceptance(ch, now) {
   const c = Object.assign({}, ch && ch.completion || {});
@@ -4732,7 +4855,7 @@ function findDuplicateCharacterGroups(state) {
     else if (cands.length === 1) push(c, cands[0].id, cands[0].name, "main_generic", "Nhãn chung “nhân vật chính” — có vẻ là " + cands[0].name, "medium");
     else push(c, null, "", "generic_unresolved", "Nhãn chung “nhân vật chính” nhưng chưa khai báo Nhân Vật Chính", "medium");
   });
-  const toks = c => normalizeName(c.name).split(" ").filter(Boolean);
+  const toks = c => honorificCore(c.name).split(" ").filter(Boolean);   // V14.8.9: bỏ danh xưng để "Chị Trang" khớp "Đỗ Hà Trang"
   chars.forEach(a => {
     if (flagged.has(a.id)) return;
     const ta = toks(a);
@@ -7253,12 +7376,12 @@ async function generateAdaptiveWorkerChapter(job, c) {
     issues.push(ce.how === "ai" ? "Câu cuối bị cụt — đã nhờ AI khép chương" : "Câu cuối bị cụt — đã lùi về câu hoàn chỉnh gần nhất");
   }
   const wordCount = countWords(text);
-  const _minW = adaptiveChapterWordLimits(state).minAccept;
+  const _policy = chapterWordPolicy(state), _minW = _policy.minWords;
   if (res.underTarget || wordCount < _minW) issues.push("Thiếu từ: " + wordCount + "/" + _minW + (res.timedOut ? " (hết thời gian job)" : ""));
   if (res.stats) issues.push("Adaptive: " + res.stats.scenes + "/" + res.stats.plannedScenes + " scene (" + res.stats.wordsBeforeClean + " từ thô → " + res.stats.wordsAfterScenes + " sau dọn), " + res.stats.topUpAttempts + " lượt bù từ, " + (res.stats.dupDropped ? "đã cắt " + res.stats.dupDropped + " đoạn viết lặp, " : "") + (res.stats.sceneRetries ? "kiểm scene: viết lại " + res.stats.sceneRetries + " lượt (" + (res.stats.sceneRewritten || []).join(", ") + "), " : "") + (res.stats.sceneAiReviews ? res.stats.sceneAiReviews + " lượt rà AI scene, " : "") + (res.stats.sceneWarnings && res.stats.sceneWarnings.length ? (() => { const sw = summarizeSceneWarnings(res.stats, 4); return (sw.patched.length ? "scene đã vá cục bộ: " + sw.patched.join(", ") + ", " : "") + (sw.kept.length ? "⚠ scene GIỮ dù AI rà báo (cần đọc lại): " + sw.kept.join(", ") + ", " : "") + "cảnh báo scene: " + sw.shown.join(" · ") + (sw.hidden > 0 ? " (+" + sw.hidden + " cảnh báo nữa)" : "") + ", "; })() : "") + (res.stats.addedCast && res.stats.addedCast.length ? "nhân vật có trong Outline/chương trước nhưng chưa có trong Character Database: " + res.stats.addedCast.join(", ") + ", " : "") + (res.stats.strippedCast && res.stats.strippedCast.length ? "đã gỡ vai ngoài Story Bible: " + res.stats.strippedCast.join(", ") + ", " : "") + (res.stats.outlineMap === "fallback" ? "kế hoạch cảnh của AI không khớp các mục Outline nên đã dựng cảnh theo từng mục Outline, " : "") + (res.stats.outlineMissing && res.stats.outlineMissing.length ? "⚠ Outline: chưa thấy trong truyện: " + res.stats.outlineMissing.slice(0, 4).map(x => "«" + String(x).slice(0, 70) + "»").join(" · ") + ", " : "") + (res.stats.danglingTrimmed && res.stats.danglingTrimmed.length ? "đã bỏ câu dở cuối scene: " + res.stats.danglingTrimmed.join(", ") + ", " : "") + res.stats.seconds + "s viết" + (res.timedOut ? " — DỪNG SỚM vì sắp hết thời gian job" : ""));
   /* V14.8.6: Strict Completion ở worker — truncated lấy từ finishReason THẬT của pipeline (không hardcode), completed của job != COMPLETE của chương. */
   const _truncated = !!res.truncated || endCut;
-  const completion = decideChapterCompletion({ wordCount, minAccept: _minW, stats: Object.assign({}, res.stats || {}, { timedOut: !!res.timedOut }), timedOut: !!res.timedOut, truncated: _truncated });
+  const completion = decideChapterCompletion({ wordCount, minAccept: _minW, policy: _policy, stats: Object.assign({}, res.stats || {}, { timedOut: !!res.timedOut }), timedOut: !!res.timedOut, truncated: _truncated });
   if (cap.trimmed) issues.push("Sổ cái scene tính trước khi khóa độ dài; tổng từ cuối = " + wordCount);
   const _st = res.stats || {};
   const adaptiveStats = { scenes: _st.scenes, plannedScenes: _st.plannedScenes, words: wordCount, timedOut: !!res.timedOut, underTarget: !!res.underTarget, truncated: _truncated, truncatedScenes: _st.truncatedScenes || [], outlineMissing: _st.outlineMissing || [], resumedScenes: _st.resumedScenes || 0, sceneLedger: _st.sceneLedger || [], sceneLedgerSummary: _st.sceneLedgerSummary || null, qualityGate: _st.qualityGate || null, sceneTelemetry: _st.sceneTelemetry || [], topUpAttempts: _st.topUpAttempts || 0 };
@@ -8059,6 +8182,13 @@ function rosterNameMentioned(name, source, roster) {
     const dup = (roster || []).filter(c => c && c.name && normalizeName(_nameWords(c.name).slice(-1)[0] || "") === normalizeName(given)).length;
     if (dup <= 1 && given.length >= 3 && _wordInSourceExact(given, source)) return true;
   }
+  /* V14.8.9: tên có danh xưng ("Chị Trang", "ông A") hoặc tên đầy đủ mà truyện chỉ gọi kèm danh xưng ("chị Trang"). Phần lõi/tên gọi phải DUY NHẤT trong roster, nếu không thì không đoán. */
+  const core = honorificCore(name), lastW = normalizeName(_nameWords(name).slice(-1)[0] || "");
+  const sameTail = x => honorificCore(x.name) === core || normalizeName(_nameWords(x.name).slice(-1)[0] || "") === core;
+  if (core && hasHonorificPrefix(name) && (roster || []).filter(c => c && c.name && sameTail(c)).length <= 1
+      && (core.length >= 3 || core.split(" ").length >= 2 || /^[a-z]$/.test(core)) && containsNamePhrase(core, source)) return true;
+  if (lastW.length >= 3 && (roster || []).filter(c => c && c.name && normalizeName(_nameWords(c.name).slice(-1)[0] || "") === lastW).length <= 1
+      && HONORIFIC_PREFIXES_EXT.some(h => containsNamePhrase(h + " " + lastW, source))) return true;
   return false;
 }
 /* Ánh xạ tên/id AI trả về sang NV có sẵn: id -> tên đúng; tên rút gọn (hậu tố của đúng 1 NV) -> tên đầy đủ trong roster. */
@@ -8084,6 +8214,9 @@ function filterRelationshipObject(obj, evidenceMap, source) {
   return out;
 }
 
+const POST_MAX_TOKENS_DEFAULT = 7800;   // V14.8.9: mặc định cũ; người dùng có thể nâng tới 16000 (DeepSeek V3 cho tối đa 16.384)
+function postMaxTokens(st) { const v = Math.floor(Number(st && st.postMaxTokens)); return Number.isFinite(v) && v >= 4000 && v <= 16000 ? v : POST_MAX_TOKENS_DEFAULT; }
+
 async function runUnifiedPostProcess(job, chapter, n, state) {
   const labels = ["Summary", "NV", "Thế giới", "Status", "Memory", "Continuity", "Scene", "Gợi ý chương sau"];
   const tasks = Object.fromEntries(labels.map(k => [k, {ok:false, notes:[], problems:[]} ]));
@@ -8106,14 +8239,23 @@ async function runUnifiedPostProcess(job, chapter, n, state) {
     // Chọn model chính cho toàn gói hậu kỳ (không thay cấu hình model/provider của người dùng).
     // Gộp tác vụ bắt buộc dùng chung một phản hồi, nên ưu tiên tính nhất quán canon.
     const callGroup = async (keys, tries, gopts) => {
-      const rr = await callWithRetry({
+      const _callArgs = {
         endpoint: job.apiEndpoint, apiKey: job.apiKey, model: modelForStep(job.storyState, "post", job.model),
         messages: [
           { role:"system", content:"Bạn là bộ đồng bộ canon và bộ nhớ tiểu thuyết dài kỳ tiếng Việt. Chỉ trả một JSON object hoàn chỉnh, không markdown. Ưu tiên dữ liệu cũ; chỉ đề xuất delta có evidence lấy từ chương." },
           { role:"user", content: unifiedPostprocessPrompt(job, chapter, n, state, keys, gopts) }
         ],
-        maxTokens:7800, temperature:0.1 /* keep below AnonRouter models capped at 8192 */
-      }, tries);
+        maxTokens: postMaxTokens(job.storyState), temperature:0.1
+      };
+      let rr;
+      try { rr = await callWithRetry(_callArgs, tries); }
+      catch (e) {
+        /* V14.8.9: provider từ chối trần token lớn (HTTP 400 nói về max_tokens) -> hạ về 7800 và thử lại đúng 1 lần. */
+        if (_callArgs.maxTokens > POST_MAX_TOKENS_DEFAULT && Number(e && e.status) === 400 && /max[_ ]?(completion[_ ])?tokens|token limit|too large|exceed|context/i.test(String(e && e.message))) {
+          res.notes.push("Hậu kỳ: provider từ chối trần " + _callArgs.maxTokens + " token → tự hạ về " + POST_MAX_TOKENS_DEFAULT + " và thử lại.");
+          rr = await callWithRetry({ ..._callArgs, maxTokens: POST_MAX_TOKENS_DEFAULT }, tries);
+        } else throw e;
+      }
       res.callCount++;
       const truncated = rr.finishReason === "length";
       const clean = stripFences(String(rr.text || ""));
@@ -8624,6 +8766,7 @@ exports.handler = async (event) => {
       const n = Number(job.chapterNumber || job.storyState.chapters.length || 0);
       if (!n || !job.storyState.chapters[n - 1]) throw new Error("Không tìm thấy chương cần hậu kỳ: " + n);
       const chapter = job.storyState.chapters[n - 1];
+      try { syncChapterFinalMetrics(chapter, job.storyState); } catch (_) {}   // V14.8.10: số từ/hash/completion theo văn bản HIỆN TẠI trước khi xét Canon
       { const _blk = chapterCanonBlockReason(chapter); // V14.8.7: xét cả completion.state lẫn status (mâu thuẫn => chặn); chấp nhận thủ công chỉ hiệu lực với đúng nội dung đã chấp nhận
         if (_blk) throw new Error("Chương " + n + " chưa hoàn tất (" + _blk + ") — không chạy hậu kỳ/Sync Canon/Memory/World Bible. Hãy viết tiếp, sửa tay rồi duyệt, hoặc xác nhận vẫn duyệt."); }
       const newState = JSON.parse(JSON.stringify(job.storyState));
@@ -8642,11 +8785,8 @@ exports.handler = async (event) => {
       const absorb = (label, res) => {
         const soft = SOFT_TASKS.has(label);
         const ok = !!(res && res.ok);
-        targetChapter.postProcess.tasks[label] = Object.assign({}, targetChapter.postProcess.tasks[label] || {}, {
-          status: ok ? "DONE" : "FAILED",
-          finishedAt: Date.now(),
-          error: ok ? null : ((res && res.problems && res.problems[0]) || null)
-        });
+        /* V14.8.10: DONE | FAILED (bắt buộc) | OPTIONAL_FAILED (tùy chọn) + lịch sử retry; thành công sau lỗi => DONE, lỗi cũ chuyển vào history */
+        targetChapter.postProcess.tasks[label] = Object.assign({}, targetChapter.postProcess.tasks[label] || {}, recordPostProcessTask(targetChapter.postProcess.tasks[label], label, ok, { error: (res && res.problems && res.problems[0]) || null }));
         (res && res.notes || []).forEach(t => targetChapter.updateDiagnostics.push(t));
         (res && res.problems || []).forEach(p => {
           if (soft) return;
@@ -8699,13 +8839,15 @@ exports.handler = async (event) => {
       } catch (_) {}
       // V12.32.2: báo đúng kết quả thật. Trước đây luôn ghi DONE dù AI lỗi/bị cắt và dữ liệu đã hoàn tác,
       // khiến giao diện báo "Đã đồng bộ" trong khi NV/World/Status/Memory không hề cập nhật.
-      const failedLabels = labelsForUnifiedPostProcess().filter(l => l !== "Scene" && l !== "Gợi ý chương sau" && !(unified.tasks[l] && unified.tasks[l].ok));
-      const ppStatus = !unified.ok ? "FAILED" : (failedLabels.length ? "PARTIAL" : "DONE");
-      const ppError = ppStatus === "DONE" ? null : (unified.problems[0] || ("Chưa cập nhật: " + failedLabels.join(", ") + ((unified.failNotes && unified.failNotes.length) ? " — lý do: " + postprocessFailReason(unified.failNotes) : "")));
-      targetChapter.postProcess = Object.assign({}, targetChapter.postProcess || {}, { status:ppStatus, finishedAt:Date.now(), serverSide:true, error:ppError, failedTasks:failedLabels });
+      /* V14.8.10: failedTasks/overall tính từ trạng thái THỰC của từng tác vụ (trước đây Scene/Gợi ý chương sau bị loại khỏi danh sách nên FAILED vẫn hiện DONE). */
+      const _sum = summarizePostProcessTasks(targetChapter.postProcess.tasks, { packageFailed: !unified.ok });
+      const failedLabels = _sum.failedTasks, optFailed = _sum.optionalFailedTasks;
+      const ppStatus = _sum.status;
+      const ppError = (ppStatus === "DONE" && !optFailed.length) ? null : (ppStatus === "DONE" ? ("Tác vụ tùy chọn lỗi: " + optFailed.join(", ")) : (unified.problems[0] || ("Chưa cập nhật: " + failedLabels.join(", ") + ((unified.failNotes && unified.failNotes.length) ? " — lý do: " + postprocessFailReason(unified.failNotes) : ""))));
+      targetChapter.postProcess = Object.assign({}, targetChapter.postProcess || {}, { status:ppStatus, overall:_sum.overall, finishedAt:Date.now(), serverSide:true, error:ppError, failedTasks:failedLabels, optionalFailedTasks:optFailed, skippedTasks:_sum.skippedTasks });
       targetChapter.review = Object.assign({}, targetChapter.review || {}, { status:"completed" });
       job.status = "completed";
-      job.postProcessStatus = ppStatus; job.postProcessError = ppError; job.postProcessFailed = failedLabels;
+      job.postProcessStatus = ppStatus; job.postProcessError = ppError; job.postProcessFailed = failedLabels; job.postProcessOptionalFailed = optFailed; job.postProcessOverall = _sum.overall;
       job.progress = ppStatus === "DONE" ? "Hoàn thành hậu kỳ" : ("Hậu kỳ " + (ppStatus === "FAILED" ? "THẤT BẠI" : "chỉ cập nhật một phần") + (ppError ? ": " + ppError : ""));
       job.resultChapter = targetChapter;
       job.storyState = newState;

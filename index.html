@@ -6,7 +6,7 @@
 <meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
 <meta content="yes" name="apple-mobile-web-app-capable"/>
 <meta content="#0e0f13" name="theme-color"/>
-<title>Xưởng Truyện AI Pro Max v14.8.8 — Contract-First</title>
+<title>Xưởng Truyện AI Pro Max v14.8.10 — Contract-First</title>
 <link href="https://fonts.googleapis.com" rel="preconnect"/>
 <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;1,400&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
 <link href="app/app.css" rel="stylesheet"/>
@@ -25,7 +25,7 @@
 <div class="brand">
 <div class="brand-mark"></div>
 <div>
-<div class="brand-name">Xưởng Truyện AI Pro Max <span style="font-size:11px;color:var(--gold);">V14.8.8</span></div>
+<div class="brand-name">Xưởng Truyện AI Pro Max <span style="font-size:11px;color:var(--gold);">V14.8.10</span></div>
 <div class="brand-sub">v14.0.20 · Contract-First · Adaptive Scene · Tạo Chương Hoàn Chỉnh · Quality Gate</div>
 </div>
 </div>
@@ -483,6 +483,8 @@
 <div class="field"><label>Độ dài mục tiêu (từ, đếm theo âm tiết)</label><input id="minWordsInput" max="12000" min="500" step="100" type="number" value="5000"/><div class="hint">Nếu không đặt min/max bên dưới, app giữ tương thích: mục tiêu ±500 từ, hard cap +600.</div></div>
 <div class="field"><label>Khoảng chấp nhận min/max (từ)</label><div class="row2"><input id="chapterWordMinInput" max="12000" min="300" placeholder="Tối thiểu" type="number"/><input id="chapterWordMaxInput" max="12000" min="300" placeholder="Tối đa" type="number"/></div><div class="hint">Để trống cả hai để dùng giới hạn mặc định. Khi đặt, chương được mở rộng/rút gọn trong khoảng này; giới hạn lưu riêng theo truyện.</div></div>
 <div class="field"><label>Auto-continue tối đa</label><input id="autoContinueMaxInput" max="8" min="0" type="number" value="4"/></div>
+<div class="field"><label><input type="checkbox" id="requireTargetWordsChk"/> Bắt buộc đạt mục tiêu số từ</label><div class="hint">Tắt (mặc định): chương chỉ cần đạt số tối thiểu (mục tiêu − 500, hoặc min riêng bạn đặt) để COMPLETE; chưa đạt mục tiêu chỉ cảnh báo. Bật: phải đạt đủ mục tiêu mới COMPLETE.</div></div>
+<div class="field"><label>Giới hạn token hậu kỳ (đầu ra)</label><input id="postMaxTokensInput" max="16000" min="4000" step="500" type="number" placeholder="7800"/><div class="hint">Để trống = 7800. DeepSeek V3 cho tối đa 16.384 — đặt 12000 để ít bị cắt JSON hậu kỳ. Nếu provider từ chối, app tự hạ về 7800.</div></div>
 <div class="field"><label>🎨 Mức độ miêu tả</label>
 <select id="descriptionLevelSelect">
 <option value="light">Nhẹ (đủ hiểu)</option>
@@ -648,7 +650,7 @@
 </div>
 </div>
 <div class="floating-rewrite" id="floatingRewrite">✨ Viết lại đoạn này</div>
-<script src="app/client.js?v=14.8.8"></script>
+<script src="app/client.js?v=14.8.10"></script>
 <script src="app/features.js"></script>
 <script src="app/layered-memory.js"></script>
 </html>

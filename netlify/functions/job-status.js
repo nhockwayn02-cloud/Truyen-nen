@@ -50,6 +50,7 @@ exports.handler = async (event) => {
       postProcessStatus:job.postProcessStatus||null,
       postProcessError:job.postProcessError||null,
       postProcessFailed:job.postProcessFailed||[],
+      postProcessOptionalFailed:job.postProcessOptionalFailed||[], postProcessOverall:job.postProcessOverall||null,
       newChapterCount:job.storyState?.chapters?.length||0
     };
     if(job.status === "completed" && job.storyState) safe.storyState=job.storyState;
