@@ -8330,7 +8330,9 @@ function saveChapterWordBounds(){
   const minText = chapterWordMinInput.value.trim(), maxText = chapterWordMaxInput.value.trim();
   if(!minText && !maxText){ state.chapterWordMin = null; state.chapterWordMax = null; persist(); setStatus("Đã dùng lại giới hạn mục tiêu ±500 từ.", false); return; }
   const min = Number(minText), max = Number(maxText);
-  if(!minText || !maxText || !Number.isFinite(min) || !Number.isFinite(max) || min < 300 || max > 12000 || min > max){
+  /* V14.8.11: mới nhập MỘT ô thì chờ ô còn lại — KHÔNG xóa số vừa gõ (trước đây ô bị trả về rỗng ngay khi rời ô nên không nhập được). */
+  if(!minText || !maxText){ setStatus("Đã nhận "+(minText?"min":"max")+" — nhập nốt ô "+(minText?"Tối đa":"Tối thiểu")+" để lưu khoảng min/max.", false); return; }
+  if(!Number.isFinite(min) || !Number.isFinite(max) || min < 300 || max > 12000 || min > max){
     setStatus("Khoảng min/max không hợp lệ: nhập đủ hai số, 300 ≤ min ≤ max ≤ 12.000.", false);
     chapterWordMinInput.value = state.chapterWordMin || ""; chapterWordMaxInput.value = state.chapterWordMax || ""; return;
   }

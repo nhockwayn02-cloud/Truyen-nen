@@ -75,6 +75,7 @@ const dir = __dirname; const suites = [
   ["V14.8.8 Integrity (acceptedTextHash, worker xác minh checkpoint HMAC, scene ngắn bắt buộc)", process.execPath, ["v14_8_8_integrity.test.js"]],
   ["V14.8.9 Trần token hậu kỳ + khớp tên có danh xưng", process.execPath, ["v14_8_9_name_matching_and_post_tokens.test.js"]],
   ["V14.8.10 Số từ cuối là nguồn chuẩn + chính sách số từ + trạng thái hậu kỳ", process.execPath, ["v14_8_10_final_text_policy_postprocess.test.js"]],
+  ["V14.8.11 Nhập min/max số từ từng ô", process.execPath, ["v14_8_11_word_bounds_input.test.js"]],
   ["V14.7.45 Giới thiệu nhân vật giảm dần + hồ sơ vắng mặt", process.execPath, ["v14_7_45_intro_taper.test.js"]],
   ["V14.7.44 AI điền hồ sơ nhân vật còn trống", process.execPath, ["v14_7_44_char_fill.test.js"]],
   ["V14.7.43 Văn lan man (câu lê thê, giọng bản tin)", process.execPath, ["v14_7_43_runon_drift.test.js"]],
