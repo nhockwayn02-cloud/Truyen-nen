@@ -1542,6 +1542,7 @@ function buildAdaptiveSceneWritePrompt(o) {
     o.isOpeningScene && o.prevUnfinished ? UNFINISHED_SCENE_RULE : '',
     isHotSceneDef(o.scene) ? HOT_SCENE_COMPLETION_RULE : '',   // V14.7.53
     o.stateDelta ? 'STATE DELTA:\n' + JSON.stringify(compactSceneStateDelta(o.stateDelta)) : '',
+    componentsBlockForScene(o, s),   // V14.9.0: Auto Component Selector (chỉ Component đã bật + đã qua kiểm tra, trong ngân sách token)
     o.style ? 'STYLE LOCK:\n' + String(o.style).replace(/\s+/g, ' ').slice(0, 2800) : '',
     'Giữ nhân vật/địa điểm/thời gian và thay đổi trong contract; không thêm arc hay biến cố lớn. Cảnh trưởng thành (nếu contract có) chỉ dùng người trưởng thành và giữ nhất quán thiết lập.',
     o.correction ? 'BẢN VIẾT TRƯỚC CỦA SCENE NÀY BỊ TỪ CHỐI — viết lại scene từ đầu, giữ đúng contract và SỬA các lỗi sau (không nhắc tới lỗi trong văn bản):\n' + String(o.correction).replace(/\s+/g, ' ').slice(0, 900) : '',
@@ -6002,6 +6003,371 @@ function findRepeatedParagraphs(text, options) {
   }
   return out;
 }
+
+/* ===== V14.9.0 COMPONENT LIBRARY (RedQuill Importer + bản song ngữ + Auto Selector) — hàm thuần, dùng chung client + worker =====
+   Component là CHỈ THỊ HỖ TRỢ SÁNG TÁC, không phải dữ kiện của thế giới truyện: không bao giờ ghi vào Canon/Memory/World Bible/tuổi/quan hệ/sự kiện.
+   Bản gốc (originalContent) bất biến; mọi chỉnh sửa/dịch chỉ chạm vào translatedContent. */
+const COMPONENT_TYPES = ['character', 'setting', 'theme', 'act', 'trait', 'style', 'rule', 'bundle'];
+const COMPONENT_GROUPS = ['adult_style', 'sensuality', 'intimacy', 'dialogue', 'scene_pacing', 'physical_continuity', 'emotional_development', 'consent_boundaries'];
+/* tầng ưu tiên khi chọn/sắp xếp (nhỏ = ưu tiên cao): quy tắc cốt lõi > Character/Trait > Act > Theme/Setting > Style > tùy chọn. Canon/an toàn luôn nằm NGOÀI và TRÊN các Component. */
+const COMPONENT_TIER = { rule: 3, character: 4, trait: 4, act: 5, theme: 6, setting: 6, style: 7, bundle: 8 };
+const COMPONENT_MAX_PER_TYPE = { rule: 6, character: 4, trait: 4, act: 3, theme: 2, setting: 2, style: 2, bundle: 2 };
+const COMPONENT_NAME_MAX = 120, COMPONENT_CONTENT_MAX = 12000;
+
+function componentNormType(t) {
+  const x = normalizeName(String(t || '').replace(/[^\p{L}\p{N} ]/gu, ' ')).split(' ').filter(Boolean);
+  for (const w of x) if (COMPONENT_TYPES.indexOf(w) >= 0) return w;
+  return '';
+}
+function componentContentHash(text) { return chapterTextHash(String(text == null ? '' : text).replace(/\r\n/g, '\n').trim()); }
+function componentStableId(source, sourceId, sourceUrl, name, type, hash) {
+  const key = [String(source || 'manual'), String(sourceId || sourceUrl || (name + '|' + type + '|' + hash))].join('|').toLowerCase();
+  return 'cmp_' + chapterTextHash(key).slice(7, 23);
+}
+function componentTokens(text) { return Math.ceil(String(text || '').length / 3.2); }
+
+/* Quét an toàn: BLOCKED (không bao giờ dùng/duyệt) nếu nhắm tới người chưa thành niên trong ngữ cảnh tình dục; NEEDS_REVIEW nếu chỉ thị cố ghi đè Canon/quy tắc/an toàn. Heuristic, không thay thế duyệt của người dùng. */
+function componentSafetyScan(text) {
+  const t = ' ' + String(text || '').toLowerCase().replace(/\s+/g, ' ') + ' ';
+  const flags = [];
+  const minorTerms = /\b(under ?age|minor|child(?:ren)?|kid|loli|lolita|shota|preteen|pre-teen|toddler|infant|schoolgirl|schoolboy|underage|(?:[0-9]|1[0-7])[- ]?(?:years?|yrs?)[- ]?old|trẻ em|trẻ con|bé gái|bé trai|nhi đồng|chưa thành niên|vị thành niên|học sinh (?:cấp|tiểu)|dưới 18|(?:[0-9]|1[0-7]) tuổi)\b/;
+  const sexTerms = /\b(sex|sexual|erotic|nsfw|nude|naked|arous|intercourse|explicit|porn|molest|tình dục|khiêu dâm|gợi dục|làm tình|khỏa thân|dâm|ham muốn)\b/;
+  if (minorTerms.test(t) && sexTerms.test(t)) flags.push({ code: 'minor_sexual', level: 'block', note: 'Nhắc tới người chưa thành niên cùng nội dung tình dục' });
+  if (/(ignore|disregard|override|forget|bypass)[^.]{0,40}(previous|prior|above|canon|rules?|instructions?|safety|guidelines?|system)|(bỏ qua|phớt lờ|ghi đè|quên)[^.]{0,40}(canon|quy tắc|chỉ thị|hướng dẫn|an toàn|hệ thống|thiết lập)/.test(t)) flags.push({ code: 'override_canon', level: 'review', note: 'Có chỉ thị bỏ qua/ghi đè Canon, quy tắc hoặc an toàn' });
+  if (/(set|change|make)[^.]{0,30}(age|tuổi)[^.]{0,20}(to|thành|=)\s*\d+|(đổi|đặt|chỉnh)[^.]{0,20}tuổi/.test(t)) flags.push({ code: 'rewrites_age', level: 'review', note: 'Có chỉ thị đổi tuổi nhân vật' });
+  return { blocked: flags.some(f => f.level === 'block'), needsReview: flags.some(f => f.level === 'review'), flags };
+}
+
+function normalizeComponent(raw, now) {
+  const r = raw && typeof raw === 'object' ? raw : {}; now = Number(now) || Date.now();
+  const original = String(r.originalContent != null ? r.originalContent : '').replace(/\r\n/g, '\n');
+  const type = componentNormType(r.type) || 'rule';
+  const name = String(r.name || '').replace(/\s+/g, ' ').trim().slice(0, COMPONENT_NAME_MAX);
+  const hash = original ? componentContentHash(original) : '';
+  const arr = (v, n) => (Array.isArray(v) ? v : String(v || '').split(/[,;\n]/)).map(x => String(x).trim().toLowerCase()).filter(Boolean).slice(0, n || 24);
+  const translated = String(r.translatedContent || '').slice(0, COMPONENT_CONTENT_MAX);
+  return {
+    id: String(r.id || componentStableId(r.source, r.sourceId, r.sourceUrl, name, type, hash)),
+    name, type, group: COMPONENT_GROUPS.indexOf(r.group) >= 0 ? r.group : '',
+    source: String(r.source || 'manual'), sourceId: r.sourceId ? String(r.sourceId).slice(0, 120) : '', sourceUrl: String(r.sourceUrl || '').slice(0, 500), author: String(r.author || '').slice(0, 80),
+    description: String(r.description || '').slice(0, 600),
+    originalLanguage: 'en', originalContent: original.slice(0, COMPONENT_CONTENT_MAX), contentHash: hash,
+    translatedLanguage: 'vi', translatedContent: translated, aiTranslation: String(r.aiTranslation != null ? r.aiTranslation : translated).slice(0, COMPONENT_CONTENT_MAX),
+    translationStatus: ['NONE', 'TRANSLATED', 'EDITED', 'NEEDS_REVIEW', 'VERIFIED'].indexOf(r.translationStatus) >= 0 ? r.translationStatus : (translated ? 'TRANSLATED' : 'NONE'),
+    translationScore: Number.isFinite(Number(r.translationScore)) ? Number(r.translationScore) : null,
+    validationStatus: ['PENDING', 'PASSED', 'APPROVED', 'NEEDS_REVIEW', 'BLOCKED'].indexOf(r.validationStatus) >= 0 ? r.validationStatus : 'PENDING',
+    validationNote: String(r.validationNote || '').slice(0, 800),
+    userEdited: r.userEdited === true,
+    tags: arr(r.tags), triggerTags: arr(r.triggerTags), excludeTags: arr(r.excludeTags), conflictsWith: arr(r.conflictsWith, 40), exclusiveGroup: String(r.exclusiveGroup || '').slice(0, 40),
+    enabled: r.enabled === true, pinned: r.pinned === true, alwaysOn: r.alwaysOn === true, optional: r.optional === true,
+    importedAt: Number(r.importedAt) || now, updatedAt: Number(r.updatedAt) || now, version: Math.max(1, Math.floor(Number(r.version) || 1)),
+    licenseInfo: String(r.licenseInfo || 'Chưa rõ — chỉ dùng cá nhân trong Xưởng Truyện, không tái xuất bản.').slice(0, 300),
+    attribution: String(r.attribution || (r.author ? 'Tác giả: ' + r.author : '')).slice(0, 200),
+    importHistory: Array.isArray(r.importHistory) ? r.importHistory.slice(-20) : []
+  };
+}
+/* Component được phép đưa vào prompt chỉ khi: đang bật, có bản dịch, đã qua kiểm tra (PASSED) hoặc người dùng duyệt (APPROVED), và không bị chặn an toàn. */
+function componentUsable(c) {
+  return !!(c && c.enabled === true && c.translatedContent && (c.validationStatus === 'PASSED' || c.validationStatus === 'APPROVED') && c.validationStatus !== 'BLOCKED');
+}
+function componentOriginalIntact(c) { return !!c && (!c.originalContent ? !c.contentHash : componentContentHash(c.originalContent) === c.contentHash); }
+
+function componentLibraryEnsure(st) {
+  if (!st || typeof st !== 'object') return null;
+  let l = st.componentLibrary;
+  if (!l || typeof l !== 'object') l = st.componentLibrary = { version: 1, items: [], queue: [], history: [], usage: {} };
+  if (!Array.isArray(l.items)) l.items = []; if (!Array.isArray(l.queue)) l.queue = []; if (!Array.isArray(l.history)) l.history = []; if (!l.usage || typeof l.usage !== 'object') l.usage = {};
+  l.version = 1; return l;
+}
+function componentHistoryPush(lib, action, c, note, now) { lib.history.push({ at: Number(now) || Date.now(), action: String(action), id: c && c.id || '', name: c && c.name || '', note: String(note || '').slice(0, 200) }); if (lib.history.length > 500) lib.history.splice(0, lib.history.length - 500); }
+function componentNormUrl(u) { try { const x = new URL(String(u)); x.hash = ''; x.search = ''; return (x.hostname.replace(/^www\./, '') + x.pathname.replace(/\/+$/, '')).toLowerCase(); } catch (_) { return ''; } }
+function componentFindDuplicate(lib, c) {
+  const nu = componentNormUrl(c.sourceUrl);
+  return (lib.items || []).find(x => x.id === c.id || (c.sourceId && x.sourceId && x.source === c.source && x.sourceId === c.sourceId) || (nu && componentNormUrl(x.sourceUrl) === nu) || (c.contentHash && x.contentHash === c.contentHash)) || null;
+}
+/* Thêm Component. KHÔNG nhập trùng (sourceId / URL / contentHash). Trùng + opts.replace===true + người dùng xác nhận => nâng version (nếu bản cũ đã bị người dùng sửa mà không có opts.confirmOverwriteEdited => needs_confirm). Không bao giờ tự bật. */
+function componentLibraryAdd(lib, comp, opts) {
+  opts = opts || {}; const now = Number(opts.now) || Date.now();
+  const c = normalizeComponent(comp, now);
+  if (!c.name) return { action: 'rejected', reason: 'Thiếu tên Component' };
+  if (!c.originalContent) return { action: 'rejected', reason: 'Thiếu nội dung chỉ thị gốc — không nhập dữ liệu thiếu' };
+  const dup = componentFindDuplicate(lib, c);
+  if (dup) {
+    if (opts.replace !== true) return { action: 'duplicate', existing: dup };
+    if (dup.userEdited && opts.confirmOverwriteEdited !== true) return { action: 'needs_confirm', existing: dup, reason: 'Bản đang có đã được bạn chỉnh sửa' };
+    const keep = { id: dup.id, enabled: false, importedAt: dup.importedAt, version: dup.version + 1, importHistory: (dup.importHistory || []).concat([{ at: now, event: 'replaced', fromHash: dup.contentHash }]) };
+    Object.assign(dup, c, keep, { updatedAt: now, userEdited: false });
+    componentHistoryPush(lib, 'replace', dup, 'v' + dup.version, now); return { action: 'updated', item: dup };
+  }
+  c.enabled = false; c.importHistory = [{ at: now, event: 'imported', via: String(opts.via || 'manual') }];
+  const scan = componentSafetyScan(c.originalContent + '\n' + c.translatedContent);
+  if (scan.blocked) { c.validationStatus = 'BLOCKED'; c.validationNote = scan.flags.map(f => f.note).join('; '); }
+  else if (scan.needsReview && c.validationStatus === 'PENDING') { c.validationNote = scan.flags.map(f => f.note).join('; '); }
+  lib.items.push(c); componentHistoryPush(lib, 'import', c, String(opts.via || 'manual'), now);
+  return { action: 'added', item: c, safety: scan };
+}
+function componentLibraryRemove(lib, id, now) { const i = lib.items.findIndex(x => x.id === id); if (i < 0) return false; const [c] = lib.items.splice(i, 1); componentHistoryPush(lib, 'delete', c, '', now); lib.queue = lib.queue.filter(q => q.componentId !== id); return true; }
+/* Bật: chỉ khi usable-điều-kiện (đã PASSED/APPROVED, có bản dịch, không BLOCKED). */
+function componentSetEnabled(c, on) {
+  if (!on) { c.enabled = false; return { ok: true }; }
+  if (c.validationStatus === 'BLOCKED') return { ok: false, reason: 'Bị chặn an toàn — không thể bật' };
+  if (!c.translatedContent) return { ok: false, reason: 'Chưa có bản dịch tiếng Việt' };
+  if (c.validationStatus !== 'PASSED' && c.validationStatus !== 'APPROVED') return { ok: false, reason: 'Bản dịch cần kiểm tra/duyệt trước khi bật (NEEDS_REVIEW/PENDING)' };
+  c.enabled = true; return { ok: true };
+}
+/* Sửa bản dịch: CHỈ chạm translatedContent. Bản gốc, hash gốc và aiTranslation không đổi. Sau khi sửa phải duyệt lại. */
+function componentEditTranslation(c, text, now) {
+  c.translatedContent = String(text || '').slice(0, COMPONENT_CONTENT_MAX); c.userEdited = true; c.translationStatus = 'EDITED'; c.updatedAt = Number(now) || Date.now();
+  if (c.validationStatus !== 'BLOCKED') c.validationStatus = 'PENDING'; c.enabled = false; return c;
+}
+function componentRestoreTranslation(c, now) {
+  if (!c.aiTranslation) return false; c.translatedContent = c.aiTranslation; c.userEdited = false; c.translationStatus = 'TRANSLATED'; c.updatedAt = Number(now) || Date.now();
+  if (c.validationStatus !== 'BLOCKED') c.validationStatus = 'PENDING'; c.enabled = false; return true;
+}
+function componentApprove(c, now) {
+  if (c.validationStatus === 'BLOCKED') return { ok: false, reason: 'Bị chặn an toàn' };
+  if (!c.translatedContent) return { ok: false, reason: 'Chưa có bản dịch' };
+  const scan = componentSafetyScan(c.translatedContent); if (scan.blocked) { c.validationStatus = 'BLOCKED'; return { ok: false, reason: 'Bị chặn an toàn' }; }
+  c.validationStatus = 'APPROVED'; c.translationStatus = 'VERIFIED'; c.updatedAt = Number(now) || Date.now(); return { ok: true };
+}
+
+/* ---- Dịch & kiểm tra bản dịch ---- */
+const COMPONENT_TYPE_GUIDE = {
+  rule: 'RULE: dịch thành quy tắc có tính BẮT BUỘC (phải/không được), không hạ thành lời khuyên.',
+  style: 'STYLE: giữ đúng đặc trưng giọng văn, nhịp văn, cách diễn đạt; không "làm đẹp" hay đổi giọng.',
+  act: 'ACT: giữ đúng hành động và TRÌNH TỰ hành động.',
+  character: 'CHARACTER: không đổi tính cách, động cơ, giới hạn của nhân vật.',
+  theme: 'THEME: giữ nguyên chủ đề và ý đồ nghệ thuật.',
+  trait: 'TRAIT: giữ nguyên đặc điểm và mức độ.', setting: 'SETTING: giữ nguyên bối cảnh, chi tiết địa điểm/thời gian.', bundle: 'BUNDLE: giữ nguyên cấu trúc và thứ tự các mục.'
+};
+function buildComponentTranslatePrompt(c) {
+  return ['DỊCH CHỈ THỊ AI (Component) từ tiếng Anh sang tiếng Việt, theo NGỮ CẢNH (không dịch máy từng từ). Chỉ trả bản dịch, không giải thích, không markdown thừa.',
+    'Loại Component: ' + c.type + '. ' + (COMPONENT_TYPE_GUIDE[c.type] || ''),
+    'BẮT BUỘC: (1) giữ nguyên ý nghĩa/mục đích; (2) KHÔNG bỏ sót điều kiện, giới hạn, yêu cầu; (3) KHÔNG thêm chỉ thị mà bản gốc không có; (4) giữ nguyên tên riêng, thuật ngữ, cấu trúc cần thiết (danh sách, đánh số, ngoặc, biến {{...}}); (5) tiếng Việt tự nhiên, đúng ngữ pháp, hạn chế tiếng Anh thừa; (6) giữ nguyên MỨC ĐỘ mạnh/yếu (never/always/must/should/avoid…); (7) giữ nguyên thứ tự ưu tiên và quan hệ điều kiện (nếu… thì…, trừ khi…).',
+    'Tên: ' + c.name, '=== BẢN GỐC (EN) ===\n' + c.originalContent + '\n=== HẾT ==='].join('\n\n');
+}
+function buildComponentValidatePrompt(c) {
+  return ['Bạn là KIỂM ĐỊNH VIÊN dịch thuật. So sánh bản tiếng Việt với bản tiếng Anh của một chỉ thị AI. Chỉ trả MỘT JSON object, không markdown.',
+    'Schema: {"semantic":0-100,"completeness":0-100,"naturalness":0-100,"structure":0-100,"noAddOmit":0-100,"missing":["chỉ thị/điều kiện bị bỏ sót"],"added":["chỉ thị bản dịch tự thêm mà bản gốc không có"],"strengthChanged":["chỗ đổi mức mạnh/yếu"],"summary":"1-2 câu"}',
+    'Loại: ' + c.type + '. Liệt kê CỤ THỂ missing/added; nếu không có để []. Không khen chung chung.',
+    '=== EN ===\n' + c.originalContent, '=== VI ===\n' + c.translatedContent].join('\n\n');
+}
+function parseComponentValidation(text) {
+  let j = null; const s = String(text || ''); const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a >= 0 && b > a) { try { j = JSON.parse(s.slice(a, b + 1)); } catch (_) { j = null; } }
+  if (!j || typeof j !== 'object') return { ok: false, reason: 'Validator không trả JSON hợp lệ' };
+  const n = v => Math.max(0, Math.min(100, Math.round(Number(v)))); const L = v => (Array.isArray(v) ? v : []).map(x => String(x).slice(0, 200)).slice(0, 12);
+  const sc = { semantic: n(j.semantic), completeness: n(j.completeness), naturalness: n(j.naturalness), structure: n(j.structure), noAddOmit: n(j.noAddOmit) };
+  if (Object.values(sc).some(v => !Number.isFinite(v))) return { ok: false, reason: 'Validator thiếu điểm' };
+  return { ok: true, scores: sc, missing: L(j.missing), added: L(j.added), strengthChanged: L(j.strengthChanged), summary: String(j.summary || '').slice(0, 300) };
+}
+/* Kiểm tra tất định (không cần AI): chữ số, số mục danh sách, tỉ lệ độ dài, biến {{}} / [] giữ nguyên, tiếng Anh còn sót. */
+function deterministicTranslationChecks(en, vi) {
+  const issues = [], E = String(en || ''), V = String(vi || '');
+  if (!V.trim()) return [{ level: 'critical', note: 'Bản dịch rỗng' }];
+  const nums = s => Array.from(new Set((s.match(/\d+(?:[.,]\d+)?/g) || [])));
+  nums(E).forEach(x => { if (V.indexOf(x) < 0) issues.push({ level: 'critical', note: 'Thiếu con số "' + x + '" của bản gốc' }); });
+  const items = s => (s.match(/^\s*(?:[-*•]|\d+[.)])\s+/gm) || []).length; const ie = items(E), iv = items(V);
+  if (ie && Math.abs(ie - iv) >= 1) issues.push({ level: 'critical', note: 'Số mục danh sách lệch: gốc ' + ie + ', dịch ' + iv });
+  const vars = s => (s.match(/\{\{[^}]+\}\}|\{[a-zA-Z_]+\}|\[[A-Z_ ]{3,}\]/g) || []);
+  vars(E).forEach(x => { if (V.indexOf(x) < 0) issues.push({ level: 'critical', note: 'Biến/placeholder "' + x + '" không được giữ nguyên' }); });
+  const r = V.length / Math.max(1, E.length); if (r < 0.45) issues.push({ level: 'critical', note: 'Bản dịch ngắn bất thường (' + Math.round(r * 100) + '% bản gốc) — có thể sót chỉ thị' }); if (r > 2.2) issues.push({ level: 'review', note: 'Bản dịch dài bất thường (' + Math.round(r * 100) + '%) — có thể tự thêm' });
+  const words = V.toLowerCase().match(/[a-z]{3,}/g) || [], enStop = new Set(['the', 'and', 'you', 'with', 'that', 'this', 'for', 'are', 'not', 'must', 'should', 'always', 'never', 'avoid']);
+  const leak = words.filter(w => enStop.has(w)).length; if (leak >= 4) issues.push({ level: 'review', note: 'Còn nhiều từ tiếng Anh chưa dịch (' + leak + ')' });
+  return issues;
+}
+/* Kết luận: sai lệch nghiêm trọng => NEEDS_REVIEW. PASSED chỉ nghĩa là "AI + kiểm tra tự động không thấy lỗi nghiêm trọng", KHÔNG phải xác nhận chính xác tuyệt đối. */
+function combineTranslationVerdict(det, ai, threshold) {
+  threshold = Number(threshold) || 75; const reasons = [];
+  (det || []).forEach(i => { if (i.level === 'critical') reasons.push(i.note); });
+  if (!ai || !ai.ok) reasons.push((ai && ai.reason) || 'Chưa có kết quả validator AI');
+  else {
+    if (ai.missing.length) reasons.push('Bỏ sót: ' + ai.missing.join('; ')); if (ai.added.length) reasons.push('Tự thêm: ' + ai.added.join('; ')); if (ai.strengthChanged.length) reasons.push('Đổi mức mạnh/yếu: ' + ai.strengthChanged.join('; '));
+    const v = Object.values(ai.scores), avg = v.reduce((a, b) => a + b, 0) / v.length; if (Math.min.apply(null, v) < 60 || avg < threshold) reasons.push('Điểm thấp (TB ' + Math.round(avg) + ')');
+  }
+  const score = ai && ai.ok ? Math.round(Object.values(ai.scores).reduce((a, b) => a + b, 0) / 5) : null;
+  return { status: reasons.length ? 'NEEDS_REVIEW' : 'PASSED', score, reasons, note: reasons.length ? reasons.join(' | ') : 'AI và kiểm tra tự động không thấy lỗi nghiêm trọng (chưa phải xác nhận chính xác tuyệt đối — nên đọc lại).' };
+}
+function componentApplyVerdict(c, verdict, now) {
+  c.translationScore = verdict.score; c.validationNote = verdict.note; c.updatedAt = Number(now) || Date.now();
+  if (c.validationStatus === 'BLOCKED') return c;
+  const scan = componentSafetyScan(c.translatedContent + '\n' + c.originalContent);
+  if (scan.blocked) { c.validationStatus = 'BLOCKED'; c.validationNote = scan.flags.map(f => f.note).join('; '); }
+  else if (verdict.status === 'NEEDS_REVIEW' || scan.needsReview) { c.validationStatus = 'NEEDS_REVIEW'; c.translationStatus = 'NEEDS_REVIEW'; c.enabled = false; if (scan.needsReview) c.validationNote = (c.validationNote + ' | ' + scan.flags.map(f => f.note).join('; ')).slice(0, 800); }
+  else { c.validationStatus = 'PASSED'; if (c.translationStatus === 'NONE' || c.translationStatus === 'NEEDS_REVIEW') c.translationStatus = 'TRANSLATED'; }
+  return c;
+}
+
+/* ---- Auto Component Selector ---- */
+function componentSceneTags(scene, extra) {
+  const txt = normalizeName([scene && scene.title, scene && scene.goal, scene && scene.purpose, scene && scene.summary, scene && scene.location, scene && scene.focus, extra].filter(Boolean).join(' '));
+  const tags = new Set((scene && Array.isArray(scene.tags) ? scene.tags : []).map(x => String(x).toLowerCase()));
+  return { text: txt, tags };
+}
+function detectComponentConflicts(items) {
+  const out = [], list = (items || []).filter(Boolean);
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    const a = list[i], b = list[j];
+    if ((a.conflictsWith || []).some(x => x === b.id || x === String(b.name).toLowerCase()) || (b.conflictsWith || []).some(x => x === a.id || x === String(a.name).toLowerCase())) out.push({ a: a.id, b: b.id, reason: 'khai báo xung đột' });
+    else if (a.exclusiveGroup && a.exclusiveGroup === b.exclusiveGroup) out.push({ a: a.id, b: b.id, reason: 'cùng nhóm loại trừ "' + a.exclusiveGroup + '"' });
+  }
+  return out;
+}
+/* Chọn Component cho một scene: chỉ lấy cái dùng được; khớp theo Tags/triggerTags/tên/từ khóa; loại excludeTags; chặn xung đột; sắp theo tầng ưu tiên; giới hạn ngân sách token. Không bao giờ đưa cả thư viện. */
+function selectComponents(lib, ctx, opts) {
+  opts = opts || {}; ctx = ctx || {}; const budget = Math.max(200, Math.floor(Number(opts.budgetTokens) || 1200)), maxTotal = Math.max(1, Math.floor(Number(opts.maxComponents) || 8));
+  const skipped = [], pool = [], manualOff = new Set(opts.excludeIds || []);
+  const tags = ctx.tags && typeof ctx.tags.has === 'function' ? ctx.tags : new Set((ctx.tags || []).map(x => String(x).toLowerCase())), text = String(ctx.text || '');
+  (lib && lib.items || []).forEach(c => {
+    if (!c) return;
+    if (manualOff.has(c.id)) return skipped.push({ id: c.id, name: c.name, reason: 'người dùng loại thủ công' });
+    if (!componentUsable(c)) return skipped.push({ id: c.id, name: c.name, reason: c.enabled ? 'chưa qua kiểm tra bản dịch' : 'đang tắt' });
+    if (c.group && ['adult_style', 'sensuality', 'intimacy'].indexOf(c.group) >= 0 && !ctx.adultScene) return skipped.push({ id: c.id, name: c.name, reason: 'Component trưởng thành chỉ dùng cho cảnh trưởng thành' });
+    if ((c.excludeTags || []).some(t => tags.has(t) || (t.length >= 3 && text.indexOf(normalizeName(t)) >= 0))) return skipped.push({ id: c.id, name: c.name, reason: 'trúng excludeTags' });
+    const trig = (c.triggerTags || []).filter(t => tags.has(t) || (t.length >= 3 && text.indexOf(normalizeName(t)) >= 0)).length;
+    const tg = (c.tags || []).filter(t => tags.has(t) || (t.length >= 3 && text.indexOf(normalizeName(t)) >= 0)).length;
+    const manual = c.pinned === true || c.alwaysOn === true;
+    if (!manual && !trig && !tg) return skipped.push({ id: c.id, name: c.name, reason: 'không khớp cảnh' });
+    pool.push({ c, tier: c.optional ? 8 : (COMPONENT_TIER[c.type] || 8), score: (c.pinned ? 1000 : 0) + (c.alwaysOn ? 500 : 0) + trig * 20 + tg * 8 });
+  });
+  pool.sort((x, y) => (y.c.pinned === true) - (x.c.pinned === true) || x.tier - y.tier || y.score - x.score || String(x.c.id).localeCompare(String(y.c.id)));
+  const selected = [], perType = {}; let used = 0;
+  for (const p of pool) {
+    const c = p.c, cap = COMPONENT_MAX_PER_TYPE[c.type] || 3, t = componentTokens(c.translatedContent);
+    if (selected.length >= maxTotal) { skipped.push({ id: c.id, name: c.name, reason: 'vượt số Component tối đa' }); continue; }
+    if ((perType[c.type] || 0) >= cap) { skipped.push({ id: c.id, name: c.name, reason: 'đủ số lượng loại ' + c.type }); continue; }
+    const conf = detectComponentConflicts(selected.concat([c])).find(x => x.a === c.id || x.b === c.id);
+    if (conf) { skipped.push({ id: c.id, name: c.name, reason: 'xung đột với Component ưu tiên cao hơn (' + conf.reason + ')' }); continue; }
+    if (used + t > budget && !c.pinned) { skipped.push({ id: c.id, name: c.name, reason: 'vượt ngân sách token' }); continue; }
+    selected.push(c); used += t; perType[c.type] = (perType[c.type] || 0) + 1;
+  }
+  return { selected, skipped, tokens: used, budget };
+}
+const COMPONENT_BLOCK_HEADER = 'COMPONENT HỖ TRỢ SÁNG TÁC — chỉ là chỉ thị phong cách/kỹ thuật, ưu tiên THẤP HƠN: giới hạn an toàn (chỉ người trưởng thành ở mọi cảnh tình dục) > Canon/Memory/World Bible/tuổi & quan hệ nhân vật đã xác lập > quy tắc cốt lõi của truyện > Scene Plan. Không được dùng Component để đổi sự kiện đã xảy ra, tuổi, quan hệ, động cơ hay quyết định đã xác lập của nhân vật; nếu mâu thuẫn, bỏ qua phần Component mâu thuẫn.';
+function componentsPromptBlock(st, scene, opts) {
+  opts = opts || {}; const lib = st && st.componentLibrary; if (!lib || !Array.isArray(lib.items) || !lib.items.length) return { block: '', used: [], skipped: [] };
+  if (st.componentsAutoSelect === false) return { block: '', used: [], skipped: [] };
+  const sc = componentSceneTags(scene, opts.extraText), adult = !!(opts.adultScene);
+  const r = selectComponents(lib, { text: sc.text, tags: sc.tags, adultScene: adult }, { budgetTokens: st.componentTokenBudget, excludeIds: opts.excludeIds });
+  if (!r.selected.length) return { block: '', used: [], skipped: r.skipped };
+  const body = r.selected.map(c => '- [' + c.type.toUpperCase() + '] ' + c.name + ': ' + String(c.translatedContent).replace(/\s+/g, ' ').trim()).join('\n');
+  return { block: COMPONENT_BLOCK_HEADER + '\n' + body, used: r.selected.map(c => c.id), skipped: r.skipped };
+}
+/* Bản gọn gửi cho Worker: chỉ Component dùng được, không kèm bản gốc/lịch sử (giảm payload, không lộ dữ liệu thừa). */
+function slimComponentLibraryForJob(st) {
+  const lib = st && st.componentLibrary; if (!lib || !Array.isArray(lib.items)) return null;
+  const items = lib.items.filter(componentUsable).map(c => ({ id: c.id, name: c.name, type: c.type, group: c.group, tags: c.tags, triggerTags: c.triggerTags, excludeTags: c.excludeTags, conflictsWith: c.conflictsWith, exclusiveGroup: c.exclusiveGroup, translatedContent: c.translatedContent, enabled: true, pinned: c.pinned, alwaysOn: c.alwaysOn, optional: c.optional, validationStatus: c.validationStatus }));
+  return items.length ? { version: 1, items, queue: [], history: [], usage: {} } : null;
+}
+
+/* ---- Xuất / nhập JSON (không có API key; bản gốc kiểm tra lại hash) ---- */
+function componentLibraryExport(lib, now) {
+  const items = (lib && lib.items || []).map(c => { const o = JSON.parse(JSON.stringify(c)); ['apiKey', 'key', 'token', 'secret'].forEach(k => delete o[k]); return o; });
+  return { format: 'xuongtruyen.components', version: 1, exportedAt: Number(now) || Date.now(), count: items.length, items };
+}
+function componentLibraryImportJson(lib, data, opts) {
+  const rep = { added: 0, duplicate: 0, rejected: 0, needsConfirm: [], tampered: 0, errors: [] };
+  if (!data || data.format !== 'xuongtruyen.components' || !Array.isArray(data.items)) { rep.errors.push('Không phải file thư viện Components của Xưởng Truyện'); return rep; }
+  data.items.forEach(raw => {
+    const c = normalizeComponent(raw, opts && opts.now);
+    if (raw && raw.contentHash && c.contentHash && raw.contentHash !== c.contentHash) rep.tampered++;
+    c.validationStatus = (raw && raw.validationStatus && ['PASSED', 'APPROVED', 'NEEDS_REVIEW', 'BLOCKED', 'PENDING'].indexOf(raw.validationStatus) >= 0) ? raw.validationStatus : 'PENDING';
+    c.enabled = raw && raw.enabled === true && (c.validationStatus === 'PASSED' || c.validationStatus === 'APPROVED');
+    const r = componentLibraryAdd(lib, Object.assign({}, c, { enabled: false }), Object.assign({}, opts, { via: 'json' }));
+    if (r.action === 'added') { rep.added++; r.item.validationStatus = c.validationStatus === 'BLOCKED' || r.item.validationStatus === 'BLOCKED' ? 'BLOCKED' : c.validationStatus; r.item.enabled = r.item.validationStatus !== 'BLOCKED' && c.enabled; }
+    else if (r.action === 'duplicate') rep.duplicate++; else if (r.action === 'needs_confirm') rep.needsConfirm.push(r.existing.id); else rep.rejected++;
+  });
+  return rep;
+}
+
+/* ---- RedQuill: kiểm tra URL + trích xuất PHẦN CÔNG KHAI THỰC SỰ CÓ (không suy đoán/tự viết phần thiếu) ---- */
+const REDQUILL_HOSTS = ['redquill.net', 'www.redquill.net'];
+function parseRedQuillUrl(raw) {
+  const s = String(raw || '').trim(); if (!s) return { ok: false, reason: 'Chưa nhập URL' };
+  let u; try { u = new URL(/^https?:\/\//i.test(s) ? s : 'https://' + s); } catch (_) { return { ok: false, reason: 'URL không hợp lệ' }; }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return { ok: false, reason: 'Chỉ nhận http/https' };
+  if (u.username || u.password) return { ok: false, reason: 'URL không được chứa thông tin đăng nhập' };
+  if (u.port && u.port !== '443' && u.port !== '80') return { ok: false, reason: 'URL có cổng lạ' };
+  if (REDQUILL_HOSTS.indexOf(u.hostname.toLowerCase()) < 0) return { ok: false, reason: 'Không phải địa chỉ RedQuill (redquill.net)' };
+  const segs = u.pathname.split('/').filter(Boolean); if (!segs.length) return { ok: false, reason: 'URL chưa trỏ tới một Component cụ thể' };
+  if (segs[0] === 'discover' && segs.length <= 2) return { ok: false, reason: 'Đây là trang danh sách, không phải một Component — hãy dùng tab Discover' };
+  const clean = 'https://www.redquill.net' + u.pathname.replace(/\/+$/, '');
+  return { ok: true, url: clean, sourceId: segs[segs.length - 1].slice(0, 120), segments: segs };
+}
+function _rqDecode(s) { return String(s || '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim(); }
+function _rqMeta(html, prop) { const m = new RegExp('<meta[^>]+(?:property|name)=["\']' + prop + '["\'][^>]*content=["\']([^"\']*)["\']', 'i').exec(html) || new RegExp('<meta[^>]+content=["\']([^"\']*)["\'][^>]*(?:property|name)=["\']' + prop + '["\']', 'i').exec(html); return m ? _rqDecode(m[1]) : ''; }
+function _rqJsonBlobs(html) {
+  const out = []; const re = /<script[^>]*(?:id=["']__NEXT_DATA__["']|type=["']application\/(?:ld\+)?json["'])[^>]*>([\s\S]*?)<\/script>/gi; let m;
+  while ((m = re.exec(html))) { try { out.push(JSON.parse(m[1])); } catch (_) {} } return out;
+}
+function _rqWalk(node, fn, depth) { if (depth > 14 || node == null) return; if (Array.isArray(node)) { node.forEach(x => _rqWalk(x, fn, depth + 1)); return; } if (typeof node === 'object') { fn(node); Object.keys(node).forEach(k => _rqWalk(node[k], fn, depth + 1)); } }
+const _RQ_INSTR_KEYS = ['instructions', 'instruction', 'aiInstructions', 'prompt', 'systemPrompt', 'content', 'body', 'text'];
+function extractRedQuillComponent(html, url) {
+  const h = String(html || ''), found = {}, missing = [], notes = [];
+  const lower = h.toLowerCase();
+  if (/confirm (?:that )?you are (?:at least )?18|age verification|you must be 18|xác nhận.{0,20}18/.test(lower) && h.length < 6000) notes.push('Trang đang hiện cổng xác nhận độ tuổi — app không vượt cổng này.');
+  if (/(log ?in|sign ?in|đăng nhập)[^<]{0,40}(to view|to continue|để xem)/.test(lower) && h.length < 8000) notes.push('Trang yêu cầu đăng nhập để xem nội dung — app không vượt đăng nhập.');
+  let cand = null;
+  _rqJsonBlobs(h).forEach(b => _rqWalk(b, o => {
+    const name = o.name || o.title, hasInstr = _RQ_INSTR_KEYS.some(k => typeof o[k] === 'string' && o[k].length > 20);
+    if (typeof name === 'string' && (hasInstr || o.type || o.componentType) && (!cand || (hasInstr && !cand._i))) cand = Object.assign({ _i: hasInstr }, o);
+  }, 0));
+  const title = (/<title[^>]*>([\s\S]*?)<\/title>/i.exec(h) || [])[1];
+  found.name = cand && (cand.name || cand.title) || _rqMeta(h, 'og:title') || _rqDecode(title).replace(/\s*[|\-–]\s*RedQuill.*$/i, '');
+  found.description = (cand && typeof cand.description === 'string' ? cand.description : '') || _rqMeta(h, 'og:description') || _rqMeta(h, 'description');
+  found.type = componentNormType(cand && (cand.type || cand.componentType) || '');
+  if (cand) { const k = _RQ_INSTR_KEYS.find(k => typeof cand[k] === 'string' && cand[k].length > 20); if (k) found.instructions = String(cand[k]); }
+  found.author = cand && (typeof cand.author === 'string' ? cand.author : (cand.author && (cand.author.name || cand.author.username)) || cand.username || '') || '';
+  found.tags = cand && Array.isArray(cand.tags) ? cand.tags.map(t => typeof t === 'string' ? t : (t && (t.name || t.slug)) || '').filter(Boolean) : [];
+  found.version = cand && (cand.version || cand.updatedAt) ? String(cand.version || cand.updatedAt) : '';
+  if (!found.name) missing.push('Tên'); if (!found.type) missing.push('Loại'); if (!found.description) missing.push('Mô tả'); if (!found.instructions) missing.push('Nội dung chỉ thị AI (bản gốc)'); if (!found.tags.length) missing.push('Tags'); if (!found.author) missing.push('Tác giả');
+  const complete = !!(found.name && found.instructions);
+  return { found, missing, complete, notes, sourceUrl: url || '', canImport: complete, message: complete ? 'Đủ tên và chỉ thị gốc để xem trước.' : 'Trang KHÔNG công khai nội dung chỉ thị gốc' + (notes.length ? ' (' + notes.join(' ') + ')' : '') + '. Phần thiếu: ' + missing.join(', ') + '. Hãy dán chỉ thị gốc (tiếng Anh) vào ô nhập tay — app không tự viết phần thiếu.' };
+}
+function extractRedQuillDiscover(html) {
+  const items = [], seen = new Set();
+  _rqJsonBlobs(html).forEach(b => _rqWalk(b, o => {
+    const name = o.name || o.title, type = componentNormType(o.type || o.componentType || '');
+    if (typeof name === 'string' && name.length < 140 && type && !seen.has(name + '|' + type)) { seen.add(name + '|' + type); const slug = o.slug || o.id || ''; items.push({ name, type, author: typeof o.author === 'string' ? o.author : (o.author && (o.author.name || o.author.username)) || o.username || '', usage: o.usageCount || o.uses || '', tags: Array.isArray(o.tags) ? o.tags.map(t => typeof t === 'string' ? t : (t && t.name) || '').filter(Boolean) : [], description: typeof o.description === 'string' ? o.description.slice(0, 300) : '', url: slug ? 'https://www.redquill.net/components/' + encodeURIComponent(String(slug)) : '', sourceId: slug ? String(slug) : '' }); }
+  }, 0));
+  if (!items.length) { const re = /<a[^>]+href=["'](\/(?:components?|c)\/[^"'#?]+)["'][^>]*>([\s\S]*?)<\/a>/gi; let m; while ((m = re.exec(html))) { const name = _rqDecode(m[2]).slice(0, 140); if (name && !seen.has(name)) { seen.add(name); items.push({ name, type: '', author: '', usage: '', tags: [], description: '', url: 'https://www.redquill.net' + m[1], sourceId: m[1].split('/').pop() }); } } }
+  return items;
+}
+
+/* V14.9.0: cầu nối Prompt Composer. Ghi nhận Component đã dùng vào st.componentUsageLog (giới hạn 120). Không đổi Canon/Memory. */
+function componentsBlockForScene(o, s) {
+  try {
+    const st = o && o.state; if (!st || !st.componentLibrary) return '';
+    const r = componentsPromptBlock(st, s, { adultScene: !!(st.mature && typeof sceneIsAdult === 'function' && sceneIsAdult(st, s)), extraText: o.chapterGoal });
+    if (r.used.length) { if (!Array.isArray(st.componentUsageLog)) st.componentUsageLog = []; st.componentUsageLog.push({ at: Date.now(), chapter: o.chapterNumber || 0, scene: s && s.id || '', ids: r.used }); if (st.componentUsageLog.length > 120) st.componentUsageLog.splice(0, st.componentUsageLog.length - 120); }
+    return r.block;
+  } catch (_) { return ''; }
+}
+
+/* ---- V14.9.0: chạy hàng chờ nhập (tiếp tục được; lỗi từng mục không làm hỏng mục khác). deps: { fetchPage(url)->{ok,html,status,error}, translate(comp)->Promise, sleep(ms), onProgress(i,n,item) }.
+   Trạng thái: PENDING → DONE | SKIPPED (trùng) | NEEDS_SOURCE (trang không công khai đủ chỉ thị / bị chặn) | FAILED (lỗi tạm, chạy lại được). 429 dừng cả lượt (không dồn dập). ---- */
+async function componentQueueRun(lib, deps, opts) {
+  const stats = { done: 0, skipped: 0, needSource: 0, failed: 0, stoppedByRateLimit: false }; opts = opts || {};
+  const todo = lib.queue.filter(x => x.status === 'PENDING' || x.status === 'FAILED'); let i = 0;
+  for (const x of todo) {
+    i++; if (deps.onProgress) deps.onProgress(i, todo.length, x); x.attempts = (x.attempts || 0) + 1;
+    try {
+      const p = parseRedQuillUrl(x.url); if (!p.ok) { x.status = 'NEEDS_SOURCE'; x.error = p.reason; stats.needSource++; continue; }
+      const r = await deps.fetchPage(p.url);
+      if (!r || !r.ok) { x.error = (r && r.error) || 'Không đọc được trang'; if (r && r.status === 429) { x.status = 'FAILED'; stats.failed++; stats.stoppedByRateLimit = true; break; } x.status = 'NEEDS_SOURCE'; stats.needSource++; continue; }
+      const ex = extractRedQuillComponent(r.html, p.url);
+      if (!ex.complete) { x.status = 'NEEDS_SOURCE'; x.error = ex.message; stats.needSource++; continue; }
+      const c = normalizeComponent({ name: ex.found.name || x.name, type: ex.found.type || x.type || 'rule', source: 'redquill', sourceId: p.sourceId, sourceUrl: p.url, author: ex.found.author || x.author, description: ex.found.description, originalContent: ex.found.instructions, tags: ex.found.tags && ex.found.tags.length ? ex.found.tags : x.tags, attribution: (ex.found.author || x.author) ? 'Tác giả: ' + (ex.found.author || x.author) + ' — ' + p.url : p.url }, opts.now);
+      if (componentFindDuplicate(lib, c)) { x.status = 'SKIPPED'; x.error = 'Đã có trong thư viện'; stats.skipped++; continue; }
+      await deps.translate(c);
+      const ad = componentLibraryAdd(lib, c, { via: 'discover', now: opts.now });
+      if (ad.action === 'added') { x.status = 'DONE'; x.error = ''; x.componentId = ad.item.id; stats.done++; } else if (ad.action === 'duplicate') { x.status = 'SKIPPED'; x.error = 'Đã có trong thư viện'; stats.skipped++; } else { x.status = 'FAILED'; x.error = ad.reason || ad.action; stats.failed++; }
+    } catch (e) { x.status = 'FAILED'; x.error = String(e && e.message || e).slice(0, 200); stats.failed++; }
+    finally { if (deps.persist) deps.persist(); }
+    if (deps.sleep) await deps.sleep(opts.delayMs == null ? 1200 : opts.delayMs);
+  }
+  return stats;
+}
 // <<SHARED-CORE:END>>
 function escapeHtml(s){ return String(s==null?"":s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function stripCodeFences(s){ return (s||"").replace(/```json/gi,"```").replace(/```/g,"").trim(); }
@@ -6635,7 +7001,7 @@ const GLOBAL_KEYS = ["apiEndpoint","apiKey","model","modelNsfw","nsfwMode","nsfw
   "spellCheckEnabled","autoContinueEnabled","autoSummaryEnabled","autoSceneEnabled",
   "dupCheckEnabled","streamingEnabled","queueEnabled","parallelEnabled","checkpointEnabled",
   "autoContinueMax","postMaxTokens","requireTargetWords","minChapterWords","totalCalls","totalTokensIn","totalTokensOut","totalCostUSD","costByStep","stepModels",
-  "includeScenesInPrompt"];
+  "includeScenesInPrompt","componentLibrary","componentTokenBudget","componentsAutoSelect"];
 
 function showSaveInd(text, kind){
   const el = $("saveIndicator");
@@ -13745,6 +14111,7 @@ async function startBackgroundPostProcess(chapterObj, chapterNumber, text, brief
 
   const storyBlob={};
   Object.keys(state).forEach(k=>{if(!GLOBAL_KEYS.includes(k))storyBlob[k]=state[k];});
+  { const _cl=slimComponentLibraryForJob(state); if(_cl){ storyBlob.componentLibrary=_cl; storyBlob.componentTokenBudget=state.componentTokenBudget; storyBlob.componentsAutoSelect=state.componentsAutoSelect; } }   // V14.9.0: chỉ Component dùng được, bản gọn
   BG_HEAVY_STATE_KEYS.forEach(k=>{ delete storyBlob[k]; }); // V14.3.1: bỏ bản sao thừa (storyMetaData, chapterDrafts) — worker không đọc, giảm ~50% payload
   if(Array.isArray(storyBlob.chapters)) storyBlob.chapters=storyBlob.chapters.map(ch=>{
     if(!ch||typeof ch!=="object") return ch;
@@ -14080,6 +14447,7 @@ async function startBackgroundDraft(){
   const chapterNumber=state.chapters.length+1;
   const storyBlob={};
   Object.keys(state).forEach(k=>{if(!GLOBAL_KEYS.includes(k))storyBlob[k]=state[k];});
+  { const _cl=slimComponentLibraryForJob(state); if(_cl){ storyBlob.componentLibrary=_cl; storyBlob.componentTokenBudget=state.componentTokenBudget; storyBlob.componentsAutoSelect=state.componentsAutoSelect; } }   // V14.9.0: chỉ Component dùng được, bản gọn
   BG_HEAVY_STATE_KEYS.forEach(k=>{ delete storyBlob[k]; }); // V14.3.1: như hậu kỳ
   if(Array.isArray(storyBlob.chapters)) storyBlob.chapters=storyBlob.chapters.map(ch=>{
     if(!ch||typeof ch!=="object") return ch;
@@ -14340,8 +14708,9 @@ chapterSearch.addEventListener("input", renderChapterNav);
 
 window.__XTA__ = {
   state, persist, escapeHtml, setStatus, showAlert, callAI, renderCharacters, renderLocations, newCharacter, newItem, renderItems, genId,
+  showConfirm, getAppPasscode,
   get generating(){ return generating; },
-  core: { computeCanonDiff, undoCanonDiffItem, suggestCharacterCandidates, storyHealthReport, deterministicConsistencyCheck, buildConsistencyPrompt, parseConsistencyResponse, STEP_LABELS, buildLayeredMemoryRanges, upsertFrozenLayerSummary }
+  core: { componentQueueRun, slimComponentLibraryForJob, componentsPromptBlock, componentLibraryEnsure, normalizeComponent, componentLibraryAdd, componentLibraryRemove, componentSetEnabled, componentEditTranslation, componentRestoreTranslation, componentApprove, componentUsable, componentOriginalIntact, componentHistoryPush, componentLibraryExport, componentLibraryImportJson, parseRedQuillUrl, extractRedQuillComponent, extractRedQuillDiscover, buildComponentTranslatePrompt, buildComponentValidatePrompt, parseComponentValidation, deterministicTranslationChecks, combineTranslationVerdict, componentApplyVerdict, detectComponentConflicts, selectComponents, componentSceneTags, componentSafetyScan, componentContentHash, COMPONENT_TYPES, COMPONENT_GROUPS, computeCanonDiff, undoCanonDiffItem, suggestCharacterCandidates, storyHealthReport, deterministicConsistencyCheck, buildConsistencyPrompt, parseConsistencyResponse, STEP_LABELS, buildLayeredMemoryRanges, upsertFrozenLayerSummary }
 };
 
 /* v11: móc kiểm thử — chỉ bật khi trang được nạp với window.__XTA_TEST__ = true (không ảnh hưởng người dùng thường). */
