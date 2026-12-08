@@ -30,7 +30,7 @@ with sync_playwright() as p:
     check("1. Nút Thư viện Components có trong giao diện", page.locator("#componentLibraryBtn").count() == 1)
     page.evaluate("()=>document.getElementById('componentLibraryBtn').click()"); page.wait_for_timeout(300)
     box = page.locator(".modal-box")
-    check("2. Mở được modal + đủ 6 tab", box.count() == 1 and page.locator("[data-cmp-tab]").count() == 6)
+    check("2. Mở được modal + đủ 8 tab (V14.9.1 thêm Dán nhiều mục, Đề xuất theo từ khoá)", box.count() == 1 and page.locator("[data-cmp-tab]").count() == 8)
     ov = page.evaluate("()=>{const b=document.querySelector('.modal-box');return {sw:b.scrollWidth,cw:b.clientWidth,dw:document.documentElement.scrollWidth,iw:innerWidth}}")
     check("3. Không tràn ngang trên iPhone 390px", ov["sw"] <= ov["cw"] + 1 and ov["dw"] <= ov["iw"] + 1, str(ov))
     page.fill("#cmpUrl", "https://evil.com/x"); page.click("#cmpFetch"); page.wait_for_timeout(200)

@@ -10,7 +10,7 @@ t('chỉ nhắc tên KHÔNG tính là đã giới thiệu',()=>assert.strictEqua
 t('có đoạn tả 1 lần gần đây → nhắc ngắn',()=>assert.strictEqual(F.characterIntroStage(mk([desc,mention]),{name:'Hà Phương'}),'reminder'));
 t('tả ≥2 lần gần đây → thôi không tả lại',()=>assert.strictEqual(F.characterIntroStage(mk([desc,mention,desc]),{name:'Hà Phương'}),'done'));
 t('đã tả nhưng vắng ≥6 chương → nhắc ngắn lại',()=>assert.strictEqual(F.characterIntroStage(mk([desc,...Array(7).fill('Chuyện khác hoàn toàn.')]),{name:'Hà Phương'}),'reminder'));
-t('khối hồ sơ: lần đầu có chỉ dẫn tả KỸ',()=>{const b=F.sceneProfileBlock(mk([mention]),{characters:['Hà Phương']},[]);assert(/LẦN ĐẦU/.test(b)&&/4–6 chi tiết/.test(b));});
+t('khối hồ sơ: lần đầu có chỉ dẫn tả KỸ',()=>{const b=F.sceneProfileBlock(mk([mention]),{characters:['Hà Phương']},[]);assert(/LẦN ĐẦU/.test(b)&&/6–8 chi tiết/.test(b));});
 t('khối hồ sơ: nhắc ngắn ở lần hai',()=>{const b=F.sceneProfileBlock(mk([desc]),{characters:['Hà Phương']},[]);assert(/nhắc LẠI NGẮN/.test(b));});
 t('nhân vật hồ sơ TRỐNG (chưa tả) vẫn nhận chỉ dẫn giới thiệu',()=>{const b=F.sceneProfileBlock(mk([mention]),{characters:['Tuấn']},[]);assert(/Tuấn/.test(b)&&/hồ sơ còn trống/.test(b)&&/LẦN ĐẦU/.test(b));});
 t('hồ sơ trống nhưng đã tả ≥2 lần → không nhồi thêm',()=>{const st=mk([desc.replace('Hà Phương','Tuấn'),'x','Tuấn: '+desc.replace('Hà Phương','Tuấn')]);const b=F.sceneProfileBlock(st,{characters:['Tuấn']},[]);assert(!/hồ sơ còn trống/.test(b||''));});

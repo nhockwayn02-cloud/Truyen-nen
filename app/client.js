@@ -635,7 +635,7 @@ const SCENE_PROFILE_FIELDS = [['position', 'chức vụ/địa vị', 70], ['occ
 /* V14.7.4: neo ngoại hình cho đường viết từng scene (trước đây chỉ đường viết thường có): hồ sơ hình thể phải ra được thành chữ cụ thể. */
 /* V14.7.13: văn chương thân thể. Các neo trước đây ép "bằng con số" nên văn bản đọc như báo cáo ("dài 25 cm", "84-60-88"). Số liệu hồ sơ nay là dữ kiện ngầm cần DỊCH thành hình ảnh/cảm giác/tương phản. */
 const BODY_PROSE_CRAFT = 'VĂN CHƯƠNG THÂN THỂ — số đo/kích thước trong hồ sơ là DỮ KIỆN NGẦM, không phải câu để đọc ra. Cấm báo cáo khô kiểu "cao 1m68, 84-60-88", "dài 25 cm". Hãy để thân thể tự kể chuyện qua hình ảnh, cảm giác và tương phản: (1) hình ảnh vật thể/thiên nhiên hợp tông truyện (đầy như quả chín, eo nhỏ đến mức một vòng tay ôm trọn, thân gân guốc to bằng cổ tay...); (2) qua cảm nhận của người nhìn/chạm: ánh mắt dừng ở đâu, bàn tay bị nuốt chìm, trọng lượng, độ nóng, độ mềm/cứng, mùi, tiếng thở; (3) qua chuyển động và vải: bước đi rung nhẹ, vải căng/xô lệch/ướt/nút áo bị đẩy; (4) tương phản (eo nhỏ – hông nở, vẻ lạnh lùng – thân thể run rẩy, da trắng – vết đỏ). Mỗi bộ phận quan trọng tả thành một cụm 2–4 câu liền mạch, giàu giác quan, rồi mới tiếp tục hành động; con số nếu cần chỉ thoáng một lần và nằm trong hình ảnh (vd "to bằng cổ tay", "dài gần hai gang tay"), không nhắc lại. Chỉ lần ĐẦU một bộ phận/đặc điểm xuất hiện mới tả đầy đủ; các lần sau chỉ nhắc bằng MỘT chi tiết mới hoặc cảm giác (chạm, nặng, nóng, run), đổi hẳn góc nhìn/hình ảnh, không lặp lại hình dáng hay con số đã nêu.';
-const SCENE_APPEARANCE_ANCHOR = 'NEO NGOẠI HÌNH — người đọc phải hình dung được thân thể nhân vật: tả KỸ ở lần đầu tiên nhân vật xuất hiện trong truyện, nhắc NGẮN ở lần xuất hiện thứ hai, rồi thôi (và tả lại ngắn khi quay lại sau ≥ 6 chương vắng), hoặc khi trang phục/thân thể THAY ĐỔI, dựng chiều cao, dáng, kích thước/số đo, tóc-mắt-da ĐÚNG theo HỒ SƠ KHÓA thành hình ảnh cụ thể (không đọc số đo như báo cáo). Cấm tính từ trống đứng thay cho hình thể ("căng thẳng", "bó sát", "quyến rũ", "đầy đặn", "cao ráo"): phải gắn với phần cơ thể và một hình ảnh/cảm giác cụ thể; trang phục tả kèm cách nó ôm/hở/xô lệch trên đúng phần thân thể đó. Mục hồ sơ nào trống thì tự đặt chi tiết hợp lý và giữ nhất quán về sau. CHỐNG LẶP: nhân vật gắn nhãn ĐÃ GIỚI THIỆU thì TUYỆT ĐỐI không nhắc lại chiều cao/cân nặng/số đo/dáng đã tả, không mở scene hay chương bằng đoạn tả hình thể; số liệu hồ sơ chỉ để giữ nhất quán, không phải để đọc lại — mỗi scene tối đa 1–2 chi tiết thân thể MỚI hoặc phản ứng/cử động hiện tại, khác hẳn hình ảnh đã dùng. ' + BODY_PROSE_CRAFT;
+const SCENE_APPEARANCE_ANCHOR = 'NEO NGOẠI HÌNH — người đọc phải hình dung được thân thể nhân vật: tả KỸ ở lần đầu tiên nhân vật xuất hiện trong truyện, nhắc NGẮN ở lần xuất hiện thứ hai, rồi thôi (và tả lại ngắn khi quay lại sau ≥ 6 chương vắng), hoặc khi trang phục/thân thể THAY ĐỔI, dựng chiều cao, dáng, kích thước/số đo, tóc-mắt-da ĐÚNG theo HỒ SƠ KHÓA thành hình ảnh cụ thể (không đọc số đo như báo cáo). Cấm tính từ trống đứng thay cho hình thể ("căng thẳng", "bó sát", "quyến rũ", "đầy đặn", "cao ráo"): phải gắn với phần cơ thể và một hình ảnh/cảm giác cụ thể; trang phục tả kèm cách nó ôm/hở/xô lệch trên đúng phần thân thể đó. Mục hồ sơ nào trống thì tự đặt chi tiết hợp lý và giữ nhất quán về sau. CHỐNG LẶP: nhân vật gắn nhãn ĐÃ GIỚI THIỆU thì TUYỆT ĐỐI không nhắc lại chiều cao/cân nặng/số đo/dáng đã tả, không mở scene hay chương bằng đoạn tả hình thể; số liệu hồ sơ chỉ để giữ nhất quán, không phải để đọc lại — mỗi scene PHẢI có 1–2 chi tiết thân thể/vẻ ngoài MỚI, cụ thể (đường nét, chất da, nếp vải, dấu vết, mùi, ánh sáng trên da/tóc) gắn với hành động hoặc trạng thái hiện tại, khác hẳn hình ảnh đã dùng — để người đọc luôn hình dung được nhân vật, không phải chỉ nhớ số đo. ' + BODY_PROSE_CRAFT;
 /* V14.7.10: hồ sơ 18+ (đặc điểm cơ thể/kích thước, sở thích, giới hạn) trước đây KHÔNG vào prompt viết từng scene nên cảnh nóng không có dữ kiện để tả,
    và không có chỉ dẫn tả phản ứng người chứng kiến (chỉ "to lớn"). Nay: scene nóng của truyện 18+ nhận các trường này + neo tả cụ thể. */
 const SCENE_ADULT_PROFILE_FIELDS = [['sexualExperience', 'đặc điểm/kinh nghiệm 18+', 320], ['preferences', 'sở thích 18+', 140], ['boundaries', 'giới hạn', 90], ['taboos', 'cấm kỵ', 80], ['attractionToMC', 'hấp dẫn với NVC', 90], ['tensionWithMC', 'căng thẳng với NVC', 90]];
@@ -676,9 +676,9 @@ function characterIntroStage(st, c) {
 }
 function characterIntroduced(st, c) { return characterIntroStage(st, c) !== 'first'; }
 const INTRO_STAGE_TAG = {
-  first: ' [CHƯA GIỚI THIỆU — LẦN ĐẦU: người đọc chưa biết nhân vật này là ai, hãy tả KỸ trong MỘT đoạn riêng: 4–6 chi tiết cụ thể (tuổi/vóc dáng, khuôn mặt, nét riêng dễ nhận ra, trang phục, dáng đi/giọng nói, khí chất) lồng vào hành động; nếu đoạn trước TRONG CHƯƠNG NÀY đã tả rồi thì chỉ nhắc 1 chi tiết]',
+  first: ' [CHƯA GIỚI THIỆU — LẦN ĐẦU: tả KỸ trong MỘT đoạn riêng 6–8 chi tiết theo thứ tự mắt nhìn (vóc dáng → mặt → chi tiết nhỏ), có một nét KHÔNG hoàn hảo và một chi tiết giác quan, so sánh đời thường, lồng vào hành động; nếu đã tả trong chương này thì nhắc 1 chi tiết]',
   reminder: ' [ĐÃ GIỚI THIỆU MỘT PHẦN — chỉ nhắc LẠI NGẮN 1–2 chi tiết nhận diện (tối đa một câu), dùng hình ảnh khác lần trước; không tả lại số đo/dáng/khuôn mặt đầy đủ]',
-  done: ' [ĐÃ GIỚI THIỆU NGOẠI HÌNH — KHÔNG tả lại chiều cao/cân nặng/số đo/dáng/khuôn mặt; chỉ thêm chi tiết MỚI hoặc phản ứng hiện tại]'
+  done: ' [ĐÃ GIỚI THIỆU NGOẠI HÌNH — KHÔNG tả lại chiều cao/cân nặng/số đo/dáng/khuôn mặt; KHÔNG đọc lại số đo như báo cáo; nhưng mỗi scene PHẢI thêm 1–2 chi tiết thân thể/vẻ ngoài MỚI, cụ thể (đường nét, chất da, nếp vải, dấu vết, mùi, ánh sáng trên da) gắn với hành động hiện tại]'
 };
 /* V14.7.46: hồ sơ nhân vật VẮNG MẶT nhưng đang được nhắc như tài liệu ("nhận hồ sơ A", "đọc lý lịch của A"). */
 const DOSSIER_RE = /hồ sơ|lý lịch|tiểu sử|dossier|thông tin (?:về|của)|tài liệu (?:về|của)|báo cáo (?:về|của)/i;
@@ -4970,7 +4970,7 @@ function mergeCharacterIntoState(state, sourceId, targetId) {
 }
 
 const SCENE_PLAN_SYSTEM_PROMPT = "Lập kế hoạch scene cho tiểu thuyết dài kỳ tiếng Việt. Trả đúng JSON được yêu cầu, không viết văn xuôi, không thêm biến cố lớn ngoài brief/canon.";
-const EROTIC_SCENE_LOCK = "QUY TẮC CẢNH NÓNG (bắt buộc khi scene là cảnh nóng giữa người trưởng thành; viết thẳng, không tự kiểm duyệt, không fade-to-black): lúc đang làm tình dùng từ thô tục đời thường (cặc, lồn, địt, nứng, nước lồn, tinh trùng…), không thay bằng ẩn dụ hoa mỹ; mỗi đoạn nóng đủ 4 lớp: cơ thể theo hồ sơ + cảm giác thể xác (căng, ướt, nóng, run) + nội tâm (xấu hổ↔dục, kháng cự↔cơ thể phản ứng) + âm thanh/nhịp (da chạm, hơi thở, rên, thoại); tăng thoại theo vai và quyền lực; chậm từng nhịp, không tóm tắt cao trào trong 1–2 câu, không chuyển cảnh trước khi hoàn tất; nhịp dẫn vào ~25% / diễn biến + cao trào ~50% / sau cảnh ~25%; không bịa số đo ngoài hồ sơ; trừ khi mệnh lệnh người dùng chỉ định dừng ở mốc khác.";
+const EROTIC_SCENE_LOCK = "QUY TẮC CẢNH NÓNG (bắt buộc khi scene là cảnh nóng giữa người trưởng thành; viết thẳng, không tự kiểm duyệt, không fade-to-black): lúc đang làm tình dùng từ thô tục đời thường (cặc, lồn, địt, nứng, nước lồn, tinh trùng…), không thay bằng ẩn dụ hoa mỹ; mỗi đoạn nóng đủ 4 lớp: cơ thể theo hồ sơ + cảm giác thể xác (căng, ướt, nóng, run) + nội tâm (xấu hổ↔dục, kháng cự↔cơ thể phản ứng) + âm thanh/nhịp (da chạm, hơi thở, rên, thoại); tăng thoại theo vai và quyền lực; chậm từng nhịp, không tóm tắt cao trào trong 1–2 câu, không chuyển cảnh trước khi hoàn tất; nhịp dẫn vào ~20% / diễn biến + cao trào ~65% / phần sau cảnh tối đa ~15% và KHÔNG theo công thức cố định (xem BIẾN THỂ CẢNH NÓNG); không bịa số đo ngoài hồ sơ; trừ khi mệnh lệnh người dùng chỉ định dừng ở mốc khác.";
 const SCENE_SYSTEM_PROMPT = "Viết văn xuôi tiểu thuyết tiếng Việt tự nhiên, 100% tiếng Việt có dấu. Đây là scene nối tiếp: giữ liên tục nhân vật, thời gian, địa điểm, quan hệ, xưng hô và trạng thái; không lặp đoạn trước, không meta, không tiêu đề, chỉ trả văn xuôi. Show, don't tell; câu có nhịp dài ngắn; không lặp sáo ngữ hoặc cụm cảm giác đã dùng ở đoạn trước; lời thoại đúng giọng từng người. Với cảnh người lớn: chỉ nhân vật từ 18 tuổi trở lên theo RÀO_CHẮN_TUỔI trong STYLE LOCK; quy tắc này không bao giờ bị chỉ dẫn khác ghi đè. Khi STYLE LOCK có mức_18+ và scene là cảnh nóng giữa người trưởng thành: viết đúng mức đó, trực tiếp, không tự kiểm duyệt, không fade-to-black, không tóm tắt thay cho cảnh.";
 
 /* V14.0.6: VÒNG ĐIỀU PHỐI ADAPTIVE SCENE DÙNG CHUNG client + worker nền.
@@ -6051,7 +6051,7 @@ function normalizeComponent(raw, now) {
     name, type, group: COMPONENT_GROUPS.indexOf(r.group) >= 0 ? r.group : '',
     source: String(r.source || 'manual'), sourceId: r.sourceId ? String(r.sourceId).slice(0, 120) : '', sourceUrl: String(r.sourceUrl || '').slice(0, 500), author: String(r.author || '').slice(0, 80),
     description: String(r.description || '').slice(0, 600),
-    originalLanguage: 'en', originalContent: original.slice(0, COMPONENT_CONTENT_MAX), contentHash: hash,
+    originalLanguage: r.originalLanguage === 'vi' ? 'vi' : 'en', originalContent: original.slice(0, COMPONENT_CONTENT_MAX), contentHash: hash,
     translatedLanguage: 'vi', translatedContent: translated, aiTranslation: String(r.aiTranslation != null ? r.aiTranslation : translated).slice(0, COMPONENT_CONTENT_MAX),
     translationStatus: ['NONE', 'TRANSLATED', 'EDITED', 'NEEDS_REVIEW', 'VERIFIED'].indexOf(r.translationStatus) >= 0 ? r.translationStatus : (translated ? 'TRANSLATED' : 'NONE'),
     translationScore: Number.isFinite(Number(r.translationScore)) ? Number(r.translationScore) : null,
@@ -6367,6 +6367,225 @@ async function componentQueueRun(lib, deps, opts) {
     if (deps.sleep) await deps.sleep(opts.delayMs == null ? 1200 : opts.delayMs);
   }
   return stats;
+}
+
+/* ===== V14.9.1: xuất tập con / Markdown, nhập hàng loạt từ văn bản dán, đề xuất Component theo từ khóa (AI soạn gốc — KHÔNG lấy từ RedQuill) ===== */
+function componentExportSubset(lib, ids, now) {
+  const set = new Set(Array.isArray(ids) ? ids : []);
+  return componentLibraryExport({ items: (lib && lib.items || []).filter(c => c && set.has(c.id)) }, now);
+}
+const _CMP_VALID_VI = { PENDING: 'chưa kiểm tra', PASSED: 'đạt kiểm tra', APPROVED: 'người dùng đã duyệt', NEEDS_REVIEW: 'cần kiểm tra', BLOCKED: 'bị chặn an toàn' };
+/* mode: 'both' (mặc định) | 'vi' (chỉ bản tiếng Việt dùng được) | 'original' */
+function componentsToMarkdown(items, opts) {
+  const mode = (opts && opts.mode) || 'both', list = (items || []).filter(Boolean);
+  const out = ['# Thư viện Components — Xưởng Truyện', '', 'Số mục: ' + list.length + '. Không chứa API key.', ''];
+  list.forEach(c => {
+    out.push('## ' + c.name, '', '- Loại: ' + c.type, '- Trạng thái: ' + (_CMP_VALID_VI[c.validationStatus] || c.validationStatus) + (c.enabled ? ' · đang bật' : ' · đang tắt'), '- Nguồn: ' + c.source + (c.sourceUrl ? ' (' + c.sourceUrl + ')' : ''));
+    if (c.attribution) out.push('- Ghi nguồn: ' + c.attribution);
+    if ((c.tags || []).length) out.push('- Tags: ' + c.tags.join(', '));
+    out.push('');
+    if (mode !== 'original') out.push('### Bản tiếng Việt', '', String(c.translatedContent || '(chưa có bản dịch)'), '');
+    if (mode !== 'vi') out.push('### Bản gốc' + (c.originalLanguage === 'vi' ? ' (tiếng Việt, do AI soạn)' : ' (tiếng Anh)'), '', String(c.originalContent || ''), '');
+  });
+  return out.join('\n').trim() + '\n';
+}
+/* Nhập hàng loạt từ văn bản dán. Hỗ trợ: (a) JSON file thư viện của app → {kind:'library'}; (b) JSON mảng/đối tượng {items:[…]}; (c) văn bản, các mục cách nhau bằng dòng '---' / '===' ;
+   mỗi mục: dòng đầu = tên (có thể '# Tên' hoặc 'Tên: …'), các dòng 'Loại:/Type:', 'Tags:', 'Tác giả:/Author:' ngay sau đó (tuỳ chọn), phần còn lại = chỉ thị gốc. Không tự viết phần thiếu: mục thiếu tên/chỉ thị vào errors. */
+function parseComponentBulkText(text, opts) {
+  const o = opts || {}, def = componentNormType(o.defaultType) || 'rule', res = { kind: 'items', items: [], errors: [] }, src = String(text || '').trim();
+  if (!src) { res.errors.push({ index: 0, reason: 'Chưa dán nội dung' }); return res; }
+  const push = (raw, i) => {
+    const name = String(raw.name || '').replace(/\s+/g, ' ').trim(), instr = String(raw.instructions || '').replace(/\r\n/g, '\n').trim();
+    if (!name) return res.errors.push({ index: i, reason: 'Thiếu tên' }); if (!instr) return res.errors.push({ index: i, name, reason: 'Thiếu chỉ thị gốc' });
+    if (res.items.length >= 200) return res.errors.push({ index: i, name, reason: 'Vượt 200 mục mỗi lần' });
+    res.items.push({ name: name.slice(0, COMPONENT_NAME_MAX), type: componentNormType(raw.type) || def, tags: Array.isArray(raw.tags) ? raw.tags.map(String) : String(raw.tags || '').split(/[,;]/).map(x => x.trim()).filter(Boolean), author: String(raw.author || '').slice(0, 80), instructions: instr.slice(0, COMPONENT_CONTENT_MAX), translated: String(raw.translated || '').slice(0, COMPONENT_CONTENT_MAX) });
+  };
+  if (/^[\[{]/.test(src)) {
+    let j; try { j = JSON.parse(src); } catch (_) { res.errors.push({ index: 0, reason: 'JSON không hợp lệ' }); return res; }
+    if (j && j.format === 'xuongtruyen.components' && Array.isArray(j.items)) { res.kind = 'library'; res.data = j; return res; }
+    const arr = Array.isArray(j) ? j : (j && Array.isArray(j.items) ? j.items : null);
+    if (!arr) { res.errors.push({ index: 0, reason: 'JSON phải là mảng hoặc {items:[…]}' }); return res; }
+    arr.forEach((x, i) => { if (x && typeof x === 'object') push({ name: x.name || x.title, type: x.type, tags: x.tags, author: x.author, instructions: x.instructions || x.originalContent || x.content || x.prompt, translated: x.translatedContent || x.vi }, i + 1); else res.errors.push({ index: i + 1, reason: 'Mục không phải đối tượng' }); });
+    return res;
+  }
+  src.replace(/\r\n/g, '\n').split(/\n\s*(?:-{3,}|={3,}|\*{3,})\s*\n/).map(b => b.trim()).filter(Boolean).forEach((blk, i) => {
+    const lines = blk.split('\n'); let k = 0; while (k < lines.length && !lines[k].trim()) k++;
+    const name = lines[k++].replace(/^\s*#+\s*/, '').replace(/^\s*(?:tên|name)\s*[:：]\s*/i, '').trim(), meta = {};
+    while (k < lines.length) { const m = /^\s*(loại|loai|type|tags?|thẻ|tác giả|tac gia|author)\s*[:：]\s*(.*)$/i.exec(lines[k]); if (!m) break; const key = m[1].toLowerCase(); meta[/^(loại|loai|type)$/.test(key) ? 'type' : /^(tags?|thẻ)$/.test(key) ? 'tags' : 'author'] = m[2].trim(); k++; }
+    push({ name, type: meta.type, tags: meta.tags, author: meta.author, instructions: lines.slice(k).join('\n') }, i + 1);
+  });
+  return res;
+}
+
+/* ---- Đề xuất theo từ khóa: AI SOẠN chỉ thị gốc bằng tiếng Việt (không sao chép nền tảng nào, không bắt chước tác phẩm có tên). Kết quả luôn PENDING + tắt: người dùng đọc và duyệt mới bật. ---- */
+function componentSuggestKeywordCheck(keywords) {
+  const k = String(keywords || '').trim(); if (k.length < 2) return { ok: false, reason: 'Hãy nhập ít nhất một từ khoá' };
+  if (k.length > 400) return { ok: false, reason: 'Từ khoá quá dài (tối đa 400 ký tự)' };
+  const scan = componentSafetyScan(k); if (scan.blocked) return { ok: false, reason: 'Từ khoá gắn người chưa thành niên với nội dung tình dục — không hỗ trợ.' };
+  return { ok: true, keywords: k };
+}
+function buildComponentSuggestPrompt(o) {
+  o = o || {}; const n = Math.max(1, Math.min(10, Math.floor(Number(o.count) || 5))), types = (Array.isArray(o.types) ? o.types : []).map(componentNormType).filter(Boolean), tl = types.length ? types : COMPONENT_TYPES.filter(t => t !== 'bundle');
+  const exist = (o.existingNames || []).slice(0, 60).map(x => String(x).slice(0, 60)).join('; ');
+  return ['Bạn là biên tập viên kỹ thuật viết truyện. Hãy SOẠN MỚI ' + n + ' "Component" (chỉ thị hỗ trợ cho AI khi viết truyện) bằng TIẾNG VIỆT theo từ khoá của người dùng. Chỉ trả MỘT mảng JSON, không markdown, không giải thích.',
+    'Schema mỗi phần tử: {"name":"tên ngắn","type":"' + tl.join('|') + '","tags":["3-6 thẻ chữ thường"],"triggerTags":["1-4 thẻ/từ báo hiệu cảnh nên dùng"],"content":"chỉ thị 40-160 từ"}',
+    'TỪ KHOÁ: ' + String(o.keywords || '').slice(0, 400),
+    o.storyContext ? 'BỐI CẢNH TRUYỆN (chỉ để chọn hướng phù hợp, không chép lại): ' + String(o.storyContext).slice(0, 600) : '',
+    'QUY TẮC: (1) viết ORIGINAL, không sao chép văn bản của nền tảng/tác phẩm nào, không dùng tên tác phẩm hay nhân vật có bản quyền; (2) mỗi "content" là chỉ thị dùng được ngay (rõ hành vi cần làm/tránh; rule dùng "phải/không được"); (3) mỗi mục khác nhau, đa dạng hướng khai thác; (4) tuyệt đối không chỉ thị đổi Canon, tuổi, quan hệ, sự kiện đã xảy ra; (5) ' + (o.adult ? 'được phép nội dung người lớn, nhưng MỌI nhân vật trong cảnh tình dục đều là người trưởng thành (từ 18 tuổi) và các bên đồng thuận, tôn trọng ranh giới; không có người chưa thành niên' : 'KHÔNG đưa nội dung tình dục') + '.',
+    exist ? 'Đã có trong thư viện (đừng trùng tên/ý): ' + exist : ''].filter(Boolean).join('\n\n');
+}
+function parseComponentSuggestions(text, opts) {
+  const o = opts || {}, res = { ok: false, items: [], rejected: [], error: '' }, s = String(text || '');
+  let j = null; const a = s.indexOf('['), b = s.lastIndexOf(']');
+  if (a >= 0 && b > a) { try { j = JSON.parse(s.slice(a, b + 1)); } catch (_) { j = null; } }
+  if (!j) { const x = s.indexOf('{'), y = s.lastIndexOf('}'); if (x >= 0 && y > x) { try { const q = JSON.parse(s.slice(x, y + 1)); j = Array.isArray(q.items) ? q.items : null; } catch (_) { j = null; } } }
+  if (!Array.isArray(j)) { res.error = 'AI không trả danh sách JSON hợp lệ'; return res; }
+  const max = Math.max(1, Math.min(10, Math.floor(Number(o.count) || 10))), seen = new Set((o.existingNames || []).map(x => String(x).trim().toLowerCase())), allowed = (Array.isArray(o.types) ? o.types : []).map(componentNormType).filter(Boolean);
+  j.forEach((x, i) => {
+    if (!x || typeof x !== 'object') return res.rejected.push({ index: i + 1, reason: 'không phải đối tượng' });
+    const name = String(x.name || '').replace(/\s+/g, ' ').trim().slice(0, COMPONENT_NAME_MAX), content = String(x.content || x.instructions || '').trim().slice(0, COMPONENT_CONTENT_MAX);
+    if (!name) return res.rejected.push({ index: i + 1, reason: 'thiếu tên' }); if (content.length < 20) return res.rejected.push({ index: i + 1, name, reason: 'nội dung quá ngắn/thiếu' });
+    if (seen.has(name.toLowerCase())) return res.rejected.push({ index: i + 1, name, reason: 'trùng tên' });
+    if (res.items.length >= max) return res.rejected.push({ index: i + 1, name, reason: 'vượt số lượng yêu cầu' });
+    const scan = componentSafetyScan(name + '\n' + content); if (scan.blocked) return res.rejected.push({ index: i + 1, name, reason: 'bị chặn an toàn: ' + scan.flags.map(f => f.note).join('; ') });
+    let type = componentNormType(x.type) || (allowed[0] || 'rule'); if (allowed.length && allowed.indexOf(type) < 0) type = allowed[0];
+    seen.add(name.toLowerCase());
+    res.items.push({ name, type, tags: (Array.isArray(x.tags) ? x.tags : String(x.tags || '').split(/[,;]/)).map(t => String(t).trim().toLowerCase()).filter(Boolean).slice(0, 8), triggerTags: (Array.isArray(x.triggerTags) ? x.triggerTags : String(x.triggerTags || '').split(/[,;]/)).map(t => String(t).trim().toLowerCase()).filter(Boolean).slice(0, 6), content, needsReview: scan.needsReview });
+  });
+  res.ok = res.items.length > 0; if (!res.ok) res.error = 'Không có đề xuất nào dùng được' + (res.rejected.length ? ' (' + res.rejected.length + ' mục bị loại)' : '');
+  return res;
+}
+function componentFromSuggestion(sg, keywords, now) {
+  return { name: sg.name, type: sg.type, source: 'ai_suggested', originalLanguage: 'vi', originalContent: sg.content, translatedContent: sg.content, aiTranslation: sg.content, translationStatus: 'NONE', validationStatus: 'PENDING',
+    tags: sg.tags, triggerTags: sg.triggerTags, description: ('Đề xuất theo từ khoá: ' + String(keywords || '')).slice(0, 300), author: '',
+    attribution: 'AI đề xuất theo từ khoá — nội dung do AI soạn trong Xưởng Truyện, chưa duyệt', licenseInfo: 'Do AI soạn cho bạn (không lấy từ RedQuill hay nguồn ngoài). Bạn tự chịu trách nhiệm khi dùng.', importedAt: Number(now) || Date.now() };
+}
+
+/* ===== V14.9.2: Gợi ý chương sau THEO NHÓM (SPICE / PLOT / TENSION) — điều kiện SPICE do CODE tính (thang giai đoạn có sẵn), kiểm tra bằng code, không chỉ bằng prompt.
+   Gợi ý chỉ là THAM KHẢO hiển thị dưới ô gợi ý; không ghi Canon/Memory. SPICE chỉ khi: chế độ 18+ bật, nhân vật đã trưởng thành, đã có tiếp xúc thân mật trong các chương gần đây, và không vượt giai đoạn hiện tại. ===== */
+const HINT_GROUPS = ['SPICE', 'PLOT', 'TENSION'];
+const HINT_STAGE_LABEL = { 2: 'đã có tiếp xúc thân mật, còn dao động/kháng cự', 3: 'phụ thuộc rõ, còn phản kháng nhỏ', 4: 'đã tự nguyện, chủ động' };
+function spiceHintEligibility(st, chapterNumber, priorChapters) {
+  if (!st || !st.mature) return { adult: false, eligible: [], reason: 'chế độ 18+ đang tắt' };
+  const under = new Set(underageNames(st).map(normalizeName)), roster = Array.isArray(st.characters) ? st.characters : [];
+  const ladder = submissionLadder(st, Number(chapterNumber) || ((st.chapters || []).length + 1), priorChapters);
+  const eligible = [];
+  ladder.forEach(x => {
+    const key = normalizeName(x.name), c = roster.find(r => r && normalizeName(r.name) === key) || {};
+    if (under.has(key) || c.dead || /\b(nam|male|man|boy)\b/i.test(String(c.gender || '')) || /^nam$/i.test(String(c.gender || '').trim())) return;
+    if (x.encounters >= 1 && x.stage >= 2) eligible.push({ name: x.name, stage: Math.min(4, x.stage), encounters: x.encounters });
+  });
+  return { adult: true, eligible, reason: eligible.length ? '' : 'chưa có nhân vật nào đã có tiếp xúc thân mật trong các chương gần đây' };
+}
+function buildHintOptionsPrompt(o) {
+  o = o || {}; const el = o.eligibility || { adult: false, eligible: [] }, spice = !!(el.adult && el.eligible.length), fresh = (o.freshAxes || []).slice(0, 8).join('; '), used = (o.usedAxes || []).slice(0, 8).join('; ');
+  const lines = [
+    'Bạn là biên tập viên kế hoạch truyện dài kỳ. Dựa vào CHƯƠNG ' + o.chapterNumber + ' vừa xong, đề xuất 4–5 hướng GỢI Ý cho CHƯƠNG ' + (Number(o.chapterNumber) + 1) + ', mỗi hướng gắn NHÓM. Chỉ trả MỘT JSON object, không markdown.',
+    'Schema: {"options":[{"groups":["SPICE|PLOT|TENSION (1–2 nhóm)"],"title":"ngắn","characters":["tên nhân vật có thật"],"level":0,"newElement":"yếu tố MỚI của hướng này","text":"40–90 từ, nối trực tiếp điểm kết chương"}]}',
+    'NHÓM: PLOT = đẩy cốt truyện/thread; TENSION = áp lực, xung đột, đe dọa, công việc, thời hạn; SPICE = khai thác yếu tố 18+. Có thể kết hợp (vd ["SPICE","PLOT"]).',
+    'QUY TẮC: dùng nhân vật/thread hiện có, không tạo nhân vật quan trọng mới, không mâu thuẫn canon, không nhảy bước tâm lý; mỗi hướng khác nhau rõ rệt; text bám sát điểm kết chương dưới đây.',
+    o.endingTail ? 'ĐIỂM KẾT CHƯƠNG (nguồn chuẩn):\n' + String(o.endingTail).slice(-1800) : '', o.summary ? 'TÓM TẮT CHƯƠNG:\n' + String(o.summary).slice(0, 1400) : '', o.status ? 'TÌNH TRẠNG HIỆN TẠI (rút gọn):\n' + String(o.status).slice(0, 1200) : '',
+    o.threads ? 'THREAD/FORESHADOWING ĐANG MỞ:\n' + String(o.threads).slice(0, 700) : ''
+  ];
+  if (spice) {
+    lines.push('ĐIỀU KIỆN SPICE ĐÃ ĐỦ (do hệ thống xác định) — nhân vật được phép: ' + el.eligible.map(x => x.name + ' (giai đoạn ' + x.stage + ': ' + (HINT_STAGE_LABEL[x.stage] || '') + ')').join('; ') + '.',
+      'BẮT BUỘC: (a) có ÍT NHẤT 1 hướng thuộc SPICE, và KHÔNG được chỉ toàn PLOT/TENSION; (b) ưu tiên ÍT NHẤT 1 hướng KẾT HỢP SPICE với PLOT hoặc TENSION (vd vừa xử lý áp lực công việc vừa chơi một nhiệm vụ/luật chơi mà nhân vật đã chấp nhận); (c) hướng SPICE phải ghi characters ⊂ danh sách được phép, "level" = giai đoạn muốn khai thác (SỐ, KHÔNG vượt giai đoạn của nhân vật đó; không đẩy nhanh), và "newElement" là yếu tố MỚI (thử thách/địa điểm/luật lệ/mức độ công khai tăng dần)' + (fresh ? '; ưu tiên kiểu chưa dùng: ' + fresh : '') + (used ? '; tránh lặp kiểu đã dùng: ' + used : '') + '; (d) mọi nhân vật trong hướng SPICE đều là người trưởng thành và đồng thuận; lời từ chối/kháng cự của nhân vật được tôn trọng trong mạch truyện, không dùng ép buộc, uy hiếp hay bí mật làm đòn bẩy.');
+  } else lines.push('ĐIỀU KIỆN SPICE CHƯA ĐỦ (' + (el.reason || 'không rõ') + '): CHỈ dùng nhóm PLOT và TENSION, KHÔNG đề xuất nội dung tình dục. Để level = 0.');
+  if (o.retryReason) lines.push('LẦN TRƯỚC BỊ TỪ CHỐI VÌ: ' + String(o.retryReason).slice(0, 400) + ' — hãy sửa đúng các điểm này.');
+  return lines.filter(Boolean).join('\n\n');
+}
+function validateHintOptions(text, ctx) {
+  ctx = ctx || {}; const el = ctx.eligibility || { adult: false, eligible: [] }, spiceRequired = !!(el.adult && el.eligible.length);
+  const out = { ok: false, options: [], issues: [], spiceRequired, spiceCount: 0, comboCount: 0, needRetry: true, error: '' };
+  const s = String(text || ''); let j = null; const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a >= 0 && b > a) { try { j = JSON.parse(s.slice(a, b + 1)); } catch (_) { j = null; } }
+  if (!j) { const x = s.indexOf('['), y = s.lastIndexOf(']'); if (x >= 0 && y > x) { try { j = { options: JSON.parse(s.slice(x, y + 1)) }; } catch (_) { j = null; } } }
+  const arr = j && Array.isArray(j.options) ? j.options : null;
+  if (!arr) { out.error = 'AI không trả danh sách gợi ý hợp lệ'; return out; }
+  const eligMap = new Map(el.eligible.map(x => [normalizeName(x.name), x])), rosterNames = new Set((ctx.rosterNames || []).map(normalizeName)), seen = new Set();
+  arr.forEach((x, i) => {
+    if (!x || typeof x !== 'object') return out.issues.push('#' + (i + 1) + ': không phải đối tượng');
+    const groups = Array.from(new Set((Array.isArray(x.groups) ? x.groups : [x.group || x.groups]).map(g => String(g || '').toUpperCase().trim()).filter(g => HINT_GROUPS.indexOf(g) >= 0))).slice(0, 2);
+    const text = String(x.text || '').replace(/\s+/g, ' ').trim().slice(0, 900), title = String(x.title || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+    if (!groups.length) return out.issues.push('#' + (i + 1) + ' bị loại: thiếu nhóm hợp lệ'); if (text.length < 20) return out.issues.push('#' + (i + 1) + ' bị loại: nội dung quá ngắn');
+    const scan = componentSafetyScan(title + '\n' + text); if (scan.blocked) return out.issues.push('#' + (i + 1) + ' bị loại: ' + scan.flags.map(f => f.note).join('; '));
+    let chars = (Array.isArray(x.characters) ? x.characters : []).map(c => String(c || '').trim()).filter(Boolean);
+    const level = Math.max(0, Math.floor(Number(x.level) || 0)), newEl = String(x.newElement || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+    if (groups.indexOf('SPICE') >= 0) {
+      if (!spiceRequired) return out.issues.push('#' + (i + 1) + ' (SPICE) bị loại: điều kiện SPICE chưa đủ (' + (el.reason || '') + ')');
+      chars = chars.filter(c => eligMap.has(normalizeName(c)));
+      if (!chars.length) return out.issues.push('#' + (i + 1) + ' (SPICE) bị loại: không gắn nhân vật đủ điều kiện');
+      const cap = Math.max.apply(null, chars.map(c => eligMap.get(normalizeName(c)).stage));
+      if (level > cap) return out.issues.push('#' + (i + 1) + ' (SPICE) bị loại: level ' + level + ' vượt giai đoạn cho phép (' + cap + ') — không đẩy nhanh');
+      if (newEl.length < 3) return out.issues.push('#' + (i + 1) + ' (SPICE) bị loại: thiếu yếu tố mới');
+    } else if (rosterNames.size) chars = chars.filter(c => rosterNames.has(normalizeName(c)));
+    const key = normalizeName(text).slice(0, 80); if (seen.has(key)) return out.issues.push('#' + (i + 1) + ' bị loại: trùng ý'); seen.add(key);
+    if (out.options.length >= 6) return out.issues.push('#' + (i + 1) + ' bị loại: vượt 6 hướng');
+    out.options.push({ id: 'ho_' + (i + 1), groups, title, characters: chars.slice(0, 4), level: groups.indexOf('SPICE') >= 0 ? level : 0, newElement: newEl, text, needsReview: scan.needsReview });
+  });
+  out.spiceCount = out.options.filter(o => o.groups.indexOf('SPICE') >= 0).length;
+  out.comboCount = out.options.filter(o => o.groups.indexOf('SPICE') >= 0 && o.groups.some(g => g !== 'SPICE')).length;
+  if (!out.options.length) { out.error = 'Không có hướng nào dùng được'; return out; }
+  if (spiceRequired && out.spiceCount < 1) { out.error = 'Điều kiện SPICE đã đủ nhưng chưa có hướng SPICE hợp lệ'; return out; }
+  if (spiceRequired && out.comboCount < 1) out.issues.push('Chưa có hướng kết hợp SPICE với PLOT/TENSION (cảnh báo, không chặn)');
+  out.ok = true; out.needRetry = false; return out;
+}
+/* Gói kết quả lưu vào state.nextHintOptions (nằm ngoài Canon/Memory). */
+function packHintOptions(v, chapterNumber, eligibility, now) {
+  return { chapter: Number(chapterNumber) || 0, targetChapter: (Number(chapterNumber) || 0) + 1, at: Number(now) || Date.now(), items: v.options, spiceRequired: !!v.spiceRequired, eligible: (eligibility && eligibility.eligible || []).map(x => x.name), issues: v.issues.slice(0, 8) };
+}
+/* Gợi ý cũ (đã dùng cho chương vừa viết) KHÔNG được gắn lại thành gợi ý chương sau: dùng khi gợi ý mới trống/trùng gợi ý đã dùng. */
+function staleHintDecision(usedHint, currentHint, newHint) {
+  const norm = x => normalizeName(String(x || '')), used = norm(usedHint), cur = norm(currentHint), nw = String(newHint == null ? '' : newHint).trim();
+  if (nw && norm(nw) !== used) return { action: 'set', text: nw };
+  if (!cur) return { action: 'keep', text: '' };
+  if (used && cur === used) return { action: 'clear', text: '', reason: nw ? 'gợi ý mới trùng gợi ý đã dùng cho chương vừa viết' : 'không tạo được gợi ý mới; gợi ý cũ đã dùng cho chương vừa viết' };
+  return { action: 'keep', text: '' };   // người dùng đã tự đổi gợi ý khác — không đụng
+}
+
+/* ===== V14.9.3: BIẾN THỂ CẢNH NÓNG — phá công thức lặp (trì hoãn → cao trào → chăm sóc sau), thoại cao trào "văn", thiếu bất ngờ thể xác, không gian quá sạch, thế một chiều.
+   Hàm THUẦN, không ghi state: mọi lựa chọn suy ra từ dữ liệu chương (số chương nóng trước đó, chương hiện tại) nên worker và client cho kết quả giống nhau. Chỉ áp dụng khi chế độ 18+ bật.
+   Mọi người trong cảnh đều là người trưởng thành và đồng thuận; khối này chỉ đổi CÁCH VIẾT (hình thức, nhịp, chi tiết, thế quyền lực), không đổi điều kiện đồng thuận hay giới hạn nào. ===== */
+const HOT_SCENE_SHAPES = [
+  'CẮT ĐỘT NGỘT: không có phần sau cảnh; kết ngay trên một hành động/âm thanh/ý nghĩ dở dang, hậu quả để scene sau cho thấy.',
+  'KẾT BẰNG HẬU QUẢ THỰC TẾ LỘN XỘN: cơ thể mỏi/run/dính/đau nhức, đồ đạc xô lệch, và ai đó phải lo chuyện thực (giờ giấc, xe, người sắp tới) — không âu yếm, không hỏi han.',
+  'BỊ PHÁ NGANG: điện thoại, tiếng gõ cửa, người thứ ba hoặc sự cố cắt ngang; cả hai phải thu dọn nhanh, cảnh kết giữa chừng sự vội vã.',
+  'KẾT BẰNG MỘT CÂU HOẶC HÀNH ĐỘNG LẠNH: thế quyền lực đổi hoặc chưa ngã ngũ, không an ủi, không lời khen.',
+  'KẾT BẰNG IM LẶNG GƯỢNG GẠO: mỗi người một việc, không ai nhắc chuyện vừa xảy ra; chỉ một chi tiết nhỏ cho thấy điều gì đã đổi.',
+  'ĐI TIẾP NGAY sang việc khác (hành lang, thang máy, bàn họp) khi cơ thể còn dấu vết; không dừng lại nhìn lại.'
+];
+const HOT_SURPRISES = [
+  'một cơn chuột rút/tê chân/mỏi cơ làm hỏng tư thế đang giữ', 'một vật rơi, đổ, vỡ hoặc kêu to ngoài kế hoạch', 'một âm thanh từ bên ngoài (bước chân, thang máy, cửa, điện thoại) khiến cả hai khựng lại',
+  'cơ thể phản ứng ngoài ý muốn của chính người đó (sặc, cười phá, run không kiểm soát được, bụng sôi, trượt tay)', 'bề mặt/đồ vật không hợp tác (sàn trơn, ghế kêu, dây/khóa kẹt, quần áo vướng)',
+  'một dấu vết hoặc mùi đột ngột (mồ hôi, rượu, thuốc lá, mùi ẩm, nước) làm đổi cảm giác', 'một lỗi tính toán thể xác (quá sâu, quá mạnh, quá nhanh, đổi tư thế sai) buộc phải dừng và xử lý', 'một giới hạn của cơ thể bị chạm tới sớm hơn dự tính'
+];
+const HOT_GRIT = [
+  'nơi chốn KHÔNG sạch sẽ lung linh: bụi, nhớt, ẩm mốc, mùi thuốc lá cũ, sơn bong, nền xi măng, ga giường nhàu', 'không gian chật/tạm bợ: cầu thang thoát hiểm, kho, gầm bàn, ghế xe, nhà vệ sinh công cộng — tả đúng độ bẩn, nóng, ngột của nó',
+  'mùi và nhiệt của chỗ đó (điều hòa hỏng, mồ hôi, xăng dầu, đồ ăn thừa) đè lên cơ thể và làm cảnh thô hơn', 'đồ vật thật của chỗ đó chen vào cảnh (hồ sơ, giấy ăn, vỏ chai, dây điện, thùng đồ) thay vì nội thất đẹp'
+];
+const HOT_DIALOGUE_RULE = 'THOẠI Ở CAO TRÀO phải VỠ và đời: câu cụt, thở hụt, nói dở rồi bỏ, lặp một từ, chửi thề/gọi tên bật ra, không đủ chủ-vị, không có câu tròn trịa kiểu văn viết, không giải thích cảm xúc bằng lời; lời thoại tả hơi thở và cơ thể chứ không tả triết lý.';
+const AFTERCARE_RITUAL_RES = [/lau (?:người|mình|sạch|cho)/i, /khăn (?:ấm|ướt)/i, /nước ấm/i, /(?:ôm|kéo) (?:cô|nàng|em|chị)[^.]{0,20}vào (?:lòng|ngực)/i, /vuốt (?:tóc|lưng|má)/i, /(?:đau không|có sao không|em ổn chứ|cô ổn chứ)/i, /đắp chăn|ngủ thiếp|chìm vào giấc/i, /thì thầm[^.]{0,40}(?:ngoan|giỏi|tuyệt)/i];
+function aftercareRitualScore(text) {
+  const t = String(text || ''), tail = t.slice(Math.floor(t.length * 0.72));
+  return AFTERCARE_RITUAL_RES.filter(r => r.test(tail)).length;
+}
+function eroticVarietyBlock(st, opts) {
+  if (!st || !st.mature) return '';
+  const o = opts || {}, prior = (st.chapters || []).filter(c => c && c.text), hot = prior.filter(c => textHasNsfwKeyword(c.text)), hotCount = hot.length;
+  const chNo = Number(o.chapterNumber) || (prior.length + 1), every = Math.max(3, Math.min(12, Math.floor(Number(st.dominantSlipEvery) || 5)));
+  const last = hot[hot.length - 1], ritual = last ? aftercareRitualScore(last.text) : 0;
+  const pick = (arr, k) => arr[((k % arr.length) + arr.length) % arr.length];
+  const shape = pick(HOT_SCENE_SHAPES, chNo), s1 = pick(HOT_SURPRISES, hotCount * 2 + chNo), s2 = pick(HOT_SURPRISES, hotCount * 2 + chNo + 3), grit = pick(HOT_GRIT, hotCount + 2 * chNo);
+  const forced = Number(st.dominantSlipChapter) || 0, slip = forced ? forced === chNo : (st.dominantSlipMode !== 'off' && hotCount >= 1 && chNo % every === 0);
+  const lines = ['BIẾN THỂ CẢNH NÓNG (phá công thức lặp; vẫn là người trưởng thành, đồng thuận, giữ đúng hồ sơ/canon):',
+    '- KHÔNG theo công thức "trì hoãn có kiểm soát → cao trào → ôm/lau người/hỏi han/ngủ". Phần sau cảnh (nếu có) tối đa vài câu và KHÔNG phải nghi thức chăm sóc.' + (ritual >= 2 ? ' Cảnh nóng gần nhất đã kết bằng nghi thức chăm sóc sau (lau người/ôm/hỏi han…) → TUYỆT ĐỐI không lặp lại kiểu kết đó.' : ''),
+    '- HÌNH THỨC KẾT CẢNH LẦN NÀY: ' + shape,
+    '- ' + HOT_DIALOGUE_RULE,
+    '- BẤT NGỜ THỂ XÁC (chọn tự nhiên, ít nhất một, đừng liệt kê): ' + s1 + '; hoặc ' + s2 + '. Nó thay đổi nhịp cảnh chứ không chỉ để trang trí.',
+    '- KHÔNG GIAN: ' + grit + '. Không dùng căn phòng sạch đẹp mặc định.',
+    '- THẾ KHÔNG MỘT CHIỀU: người nắm quyền không được hoàn hảo suốt cảnh — cho họ một chi tiết thể xác hoặc cảm xúc không kiểm soát được (vội, thô, hụt hơi, nói hớ), còn người kia có ít nhất một lựa chọn/hành động chủ động của riêng mình làm đổi cảnh, không chỉ đón nhận.'];
+  if (slip) lines.push('- CHƯƠNG NÀY — MỘT LẦN MẤT KIỂM SOÁT: ở MỘT cảnh nóng, người nắm quyền phá chính luật của mình (mất kiên nhẫn, thô bạo hơn dự tính, thốt ra điều không định nói, run tay), người kia THẤY và nắm được một mảnh thế chủ động nhỏ; cả hai vẫn đồng thuận và có thể dừng. Có hệ quả sau đó: hắn gượng lấy lại thế nhưng không như trước. Chỉ MỘT lần, không lặp ở các cảnh khác.');
+  return lines.join('\n');
 }
 // <<SHARED-CORE:END>>
 function escapeHtml(s){ return String(s==null?"":s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
@@ -6996,7 +7215,7 @@ function bootstrapStorage(){
   currentStoryId = (lastId && storiesIndex.some(x=>x.id===lastId)) ? lastId : storiesIndex[0].id;
 }
 
-const GLOBAL_KEYS = ["apiEndpoint","apiKey","model","modelNsfw","nsfwMode","nsfwAutoThreshold",
+const GLOBAL_KEYS = ["nextHintOptionsEnabled","apiEndpoint","apiKey","model","modelNsfw","nsfwMode","nsfwAutoThreshold",
   "descriptionLevel","explicitLevel","advancedRules","autoIntervalSec","includeKeyOnExport",
   "spellCheckEnabled","autoContinueEnabled","autoSummaryEnabled","autoSceneEnabled",
   "dupCheckEnabled","streamingEnabled","queueEnabled","parallelEnabled","checkpointEnabled",
@@ -8708,6 +8927,8 @@ function saveChapterWordBounds(){
 }
 chapterWordMinInput.addEventListener("change", saveChapterWordBounds);
 chapterWordMaxInput.addEventListener("change", saveChapterWordBounds);
+const nextHintOptionsChk = $ID("nextHintOptionsChk");
+if (nextHintOptionsChk) nextHintOptionsChk.addEventListener("change", ()=>{ state.nextHintOptionsEnabled = !!nextHintOptionsChk.checked; if(!state.nextHintOptionsEnabled) state.nextHintOptions = null; persist(); try{ renderNextHintOptions(); }catch(e){} });
 const requireTargetChk = $ID("requireTargetWordsChk");
 if (requireTargetChk) requireTargetChk.addEventListener("change", ()=>{ state.requireTargetWords = !!requireTargetChk.checked; persist(); });
 const postMaxTokensInput = $ID("postMaxTokensInput");
@@ -11145,6 +11366,40 @@ $ID("undoHintBtn").addEventListener("click", ()=>{
   state.nextChapterHint = _hintBackup; state.nextChapterHintMeta = { targetChapter: (state.chapters || []).length + 1, version: Number(state.nextChapterHintMeta && state.nextChapterHintMeta.version || 0) + 1, status: _hintBackup ? "active" : "inactive", updatedAt: Date.now(), source: "user_restore" }; nextChapterHintEl.value = _hintBackup; _hintBackup = null; persist();
   setStatus("Đã khôi phục nội dung gợi ý bạn đã gõ.", false);
 });
+/* V14.9.2: gợi ý chương sau THEO NHÓM — hiển thị dưới ô gợi ý; chỉ là tham khảo (không ghi Canon/Memory). */
+const _HINT_GROUP_VI = { SPICE: "🔥 SPICE", PLOT: "🧭 PLOT", TENSION: "⚡ TENSION" };
+function renderNextHintOptions(){
+  const box = $ID("nextHintOptionsBox"); if(!box) return;
+  const o = state.nextHintOptions, target = (state.chapters||[]).length + 1;
+  if(state.nextHintOptionsEnabled === false || !o || !Array.isArray(o.items) || !o.items.length || Number(o.targetChapter) !== target){ box.innerHTML = ""; return; }
+  const esc = s => escapeHtml(String(s == null ? "" : s));
+  box.innerHTML = '<div class="field" style="border:1px dashed var(--line);border-radius:8px;padding:8px;"><label>💡 Các hướng gợi ý cho chương ' + target + ' <span class="hint">(theo nhóm — chọn một để điền vào ô gợi ý)</span></label>'
+    + o.items.map((x,i)=>'<div class="char-card"><div class="char-card-top"><span class="name">' + esc(x.title || ("Hướng " + (i+1))) + '</span><span class="hint">' + x.groups.map(g=>_HINT_GROUP_VI[g]||g).join(" + ") + '</span></div>'
+      + '<div class="hint" style="white-space:pre-wrap">' + esc(x.text) + '</div>'
+      + ((x.characters&&x.characters.length)||x.newElement ? '<div class="hint">' + (x.characters&&x.characters.length ? 'Nhân vật: ' + esc(x.characters.join(", ")) : '') + (x.newElement ? ' · Yếu tố mới: ' + esc(x.newElement) : '') + '</div>' : '')
+      + '<button class="btn btn-ghost btn-sm" data-hopt="' + i + '">Dùng làm gợi ý</button> <button class="btn btn-ghost btn-sm" data-hopt-add="' + i + '">Thêm vào cuối gợi ý</button></div>').join("")
+    + (o.issues&&o.issues.length ? '<div class="hint">' + esc(o.issues.join(" · ")) + '</div>' : '') + '</div>';
+  const put = (i, add) => { const x = o.items[i]; if(!x) return; const cur = String(nextChapterHintEl.value || "").trim(); const txt = add && cur ? (cur + "\n\n" + x.text) : x.text; nextChapterHintEl.value = txt; state.nextChapterHint = txt; state.nextChapterHintMeta = { targetChapter: target, version: Number(state.nextChapterHintMeta && state.nextChapterHintMeta.version || 0) + 1, status: "active", updatedAt: Date.now(), source: "option" }; persist(); setStatus("✓ Đã điền hướng “" + (x.title || ("Hướng " + (i+1))) + "” vào ô gợi ý.", false); };
+  box.querySelectorAll("[data-hopt]").forEach(b => b.onclick = () => put(Number(b.getAttribute("data-hopt")), false));
+  box.querySelectorAll("[data-hopt-add]").forEach(b => b.onclick = () => put(Number(b.getAttribute("data-hopt-add")), true));
+}
+async function generateHintOptionsClient(chapterIdx){
+  if(state.nextHintOptionsEnabled === false) return { skipped: true };
+  const ch = state.chapters[chapterIdx]; if(!ch) return { ok: false, reason: "không có chương" };
+  const n = chapterIdx + 1, el = spiceHintEligibility(state, n + 1, state.chapters), nov = noveltyLedger(state, state.chapters);
+  const openThreads = (state.threads||[]).filter(t=>!["paid_off","abandoned","completed","resolved"].includes(String(t.status||"").toLowerCase())).slice(0,3).map(t=>"- "+t.desc).join("\n");
+  const base = { chapterNumber: n, eligibility: el, endingTail: String(ch.text||"").slice(-1800), summary: String(ch.summary||""), status: String(state.currentStatus||"").slice(-1200), threads: openThreads, freshAxes: nov.fresh, usedAxes: nov.used };
+  const rosterNames = (state.characters||[]).map(c=>c&&c.name).filter(Boolean);
+  let v = null, reason = "";
+  for(let attempt = 0; attempt < 2; attempt++){
+    const r = await callAI(buildHintOptionsPrompt(Object.assign({}, base, { retryReason: reason })), { maxTokens: 2200, temperature: 0.7 });
+    v = validateHintOptions(String(r && r.text || ""), { eligibility: el, rosterNames });
+    if(v.ok) break; reason = v.error + (v.issues.length ? "; " + v.issues.slice(0,4).join("; ") : "");
+  }
+  if(v && v.ok){ state.nextHintOptions = packHintOptions(v, n, el); persist(); renderNextHintOptions(); return { ok: true, count: v.options.length, spice: v.spiceCount }; }
+  state.nextHintOptions = null; renderNextHintOptions();
+  return { ok: false, reason: reason || "AI không trả gợi ý hợp lệ" };
+}
 $ID("regenHintBtn").addEventListener("click", async ()=>{
   const idx = state.chapters.length-1;
   if(idx < 0){ setStatus("Chưa có chương.", false); return; }
@@ -11155,6 +11410,7 @@ $ID("regenHintBtn").addEventListener("click", async ()=>{
     const hint = await generateNextChapterHint(ch.text, ch.summary, idx+1);
     if(hint){ state.nextChapterHint = hint; state.nextChapterHintMeta = { targetChapter: idx + 2, version: Number(state.nextChapterHintMeta && state.nextChapterHintMeta.version || 0) + 1, status: "active", updatedAt: Date.now(), source: "ai" }; nextChapterHintEl.value = hint; persist(); setStatus("Đã tạo gợi ý chương sau.", false); }
     else setStatus("Không tạo được gợi ý.", false);
+    try{ const ho = await generateHintOptionsClient(idx); if(ho && ho.ok) setStatus("✓ Gợi ý chương sau + " + ho.count + " hướng theo nhóm (SPICE " + ho.spice + ").", false); else if(ho && !ho.skipped) setStatus("Gợi ý theo nhóm CHƯA đạt: " + ho.reason, false); }catch(e){ console.warn("[HintOptions]", e && e.message); }
   }catch(e){ setStatus("Lỗi: " + e.message, false); }
 });
 
@@ -12281,7 +12537,7 @@ function compactSceneStyleLock(usingNsfw){
     parts.push("adult_level=" + lvl.slice(0, 20));
     /* V14.7.3: dùng ĐÚNG mức người dùng chọn (trước đây "wild" bị hạ xuống "strong" và cắt 330 ký tự); mức Mạnh/Cực mạnh mang thêm bộ quy tắc cảnh nóng. */
     parts.push("mức_18+=" + String(EXPLICIT_PROMPTS[lvl] || EXPLICIT_PROMPTS.sensual).replace(/\s+/g, " ").slice(0, 600));
-    if(lvl === "strong" || lvl === "wild") parts.push(EROTIC_SCENE_LOCK);
+    if(lvl === "strong" || lvl === "wild"){ parts.push(EROTIC_SCENE_LOCK); try{ const _ev = (typeof eroticVarietyBlock === "function") ? eroticVarietyBlock(state, { chapterNumber: (state.chapters||[]).length + 1 }) : ""; if(_ev) parts.push(_ev.replace(/\s+/g, " ")); }catch(_e){} }   /* V14.9.3 */
   }
   const vocab = buildVocabularyBlock();
   if(vocab) parts.push("từ_khóa=" + vocab.replace(/\s+/g, " ").slice(0, 260));
@@ -13789,7 +14045,7 @@ function hydrateFormFromState(){
   minWordsInput.value = state.minChapterWords || 5000;
   chapterWordMinInput.value = state.chapterWordMin || ""; chapterWordMaxInput.value = state.chapterWordMax || "";
   autoContinueMaxInput.value = state.autoContinueMax || 4;
-  { const _pmt = $ID("postMaxTokensInput"); if (_pmt) _pmt.value = state.postMaxTokens || ""; const _rt = $ID("requireTargetWordsChk"); if (_rt) _rt.checked = state.requireTargetWords === true; }
+  { const _pmt = $ID("postMaxTokensInput"); if (_pmt) _pmt.value = state.postMaxTokens || ""; const _rt = $ID("requireTargetWordsChk"); if (_rt) _rt.checked = state.requireTargetWords === true; const _nh = $ID("nextHintOptionsChk"); if (_nh) _nh.checked = state.nextHintOptionsEnabled !== false; }
   descriptionLevelSelect.value = state.descriptionLevel || "balanced";
   explicitLevelSelect.value = state.explicitLevel || "sensual";
   const v = state.vocabulary || {};
@@ -13981,6 +14237,7 @@ const SKIPPED_TASKS = new Set(["scene","continuity","checkpoint","pacing"]);
 
 function renderAll(){ renderAllCore(); XTA_HOOKS.fire("all"); }
 function renderAllCore(){
+  try{ renderNextHintOptions(); }catch(_e){}
   renderLore();
   renderCharacters();
   renderArcs();
@@ -14126,7 +14383,7 @@ async function startBackgroundPostProcess(chapterObj, chapterNumber, text, brief
     c.briefUsed=briefUsed==null?c.briefUsed:briefUsed;
     storyBlob.chapters[chapterNumber-1]=c;
   }
-  ["minChapterWords","requireTargetWords","descriptionLevel","explicitLevel","nsfwMode","nsfwAutoThreshold","chapterMatureFocus","modelNsfw","advancedRules","includeScenesInPrompt","autoContinueMax","spellCheckEnabled","adaptiveScenePipeline","semanticProseAuto","beatLedgerCheck","sceneAiReview","accuracyMode","qualityMaxAttempts","stepModels"].forEach(k=>{if(state[k]!==undefined)storyBlob[k]=state[k];});
+  ["minChapterWords","requireTargetWords","descriptionLevel","explicitLevel","nsfwMode","nsfwAutoThreshold","chapterMatureFocus","modelNsfw","advancedRules","includeScenesInPrompt","autoContinueMax","spellCheckEnabled","adaptiveScenePipeline","semanticProseAuto","beatLedgerCheck","sceneAiReview","accuracyMode","qualityMaxAttempts","stepModels","postMaxTokens","nextHintOptionsEnabled"].forEach(k=>{if(state[k]!==undefined)storyBlob[k]=state[k];});   /* V14.9.3: GLOBAL_KEYS bị loại khỏi storyBlob — phải liệt kê ở đây thì worker mới nhận (trước đây postMaxTokens V14.8.9 và nextHintOptionsEnabled V14.9.2 KHÔNG tới được worker) */
   const payload={
     mode:"postprocess", chapterNumber:Number(chapterNumber),
     hintStyle:state.hintStyle||"normal", hintFormat:state.hintFormat||"detail",
@@ -14359,7 +14616,7 @@ async function mergeBackgroundChapter(statusData,record){
   if(typeof incoming.nextChapterHint === "string"){
     const curH=String(state.nextChapterHint||"").trim();
     const wasH=(record && typeof record.briefAtStart==="string") ? record.briefAtStart.trim() : null;
-    if(!curH || wasH===null || curH===wasH){ state.nextChapterHint=incoming.nextChapterHint; state.nextChapterHintMeta={ targetChapter: state.chapters.length + 1, version: Number(state.nextChapterHintMeta && state.nextChapterHintMeta.version || 0) + 1, status: state.nextChapterHint.trim() ? "active" : "inactive", updatedAt: Date.now(), source: "background" }; if(nextChapterHintEl) nextChapterHintEl.value=state.nextChapterHint; }
+    if(!curH || wasH===null || curH===wasH){ state.nextHintOptions = (incoming.nextHintOptions && typeof incoming.nextHintOptions === "object") ? incoming.nextHintOptions : null; state.nextChapterHint=incoming.nextChapterHint; state.nextChapterHintMeta={ targetChapter: state.chapters.length + 1, version: Number(state.nextChapterHintMeta && state.nextChapterHintMeta.version || 0) + 1, status: state.nextChapterHint.trim() ? "active" : "inactive", updatedAt: Date.now(), source: "background" }; if(nextChapterHintEl) nextChapterHintEl.value=state.nextChapterHint; }
   }
   persist();renderAll();
   try{ captureChapterSnapshot(state.chapters.length); }catch(e){}
@@ -14453,7 +14710,7 @@ async function startBackgroundDraft(){
     if(!ch||typeof ch!=="object") return ch;
     const o=Object.assign({},ch); BG_HEAVY_CHAPTER_KEYS.forEach(k=>{ delete o[k]; }); return o;
   });
-  ["minChapterWords","requireTargetWords","descriptionLevel","explicitLevel","nsfwMode","nsfwAutoThreshold","chapterMatureFocus","modelNsfw","advancedRules","includeScenesInPrompt","autoContinueMax","spellCheckEnabled","adaptiveScenePipeline","semanticProseAuto","beatLedgerCheck","sceneAiReview","accuracyMode","qualityMaxAttempts","stepModels"].forEach(k=>{if(state[k]!==undefined)storyBlob[k]=state[k];});
+  ["minChapterWords","requireTargetWords","descriptionLevel","explicitLevel","nsfwMode","nsfwAutoThreshold","chapterMatureFocus","modelNsfw","advancedRules","includeScenesInPrompt","autoContinueMax","spellCheckEnabled","adaptiveScenePipeline","semanticProseAuto","beatLedgerCheck","sceneAiReview","accuracyMode","qualityMaxAttempts","stepModels","postMaxTokens","nextHintOptionsEnabled"].forEach(k=>{if(state[k]!==undefined)storyBlob[k]=state[k];});   /* V14.9.3: GLOBAL_KEYS bị loại khỏi storyBlob — phải liệt kê ở đây thì worker mới nhận (trước đây postMaxTokens V14.8.9 và nextHintOptionsEnabled V14.9.2 KHÔNG tới được worker) */
   storyBlob.adaptiveScenePipeline=true; // nháp nền luôn dùng pipeline Contract-first
   const payload={
     mode:"write", draftOnly:true, quickCheck:(($ID("bgQuickCheck")||{}).checked!==false), autoFixQuick:(($ID("bgAutoFixQuick")||{}).checked!==false), chapterNumber,
@@ -14710,7 +14967,7 @@ window.__XTA__ = {
   state, persist, escapeHtml, setStatus, showAlert, callAI, renderCharacters, renderLocations, newCharacter, newItem, renderItems, genId,
   showConfirm, getAppPasscode,
   get generating(){ return generating; },
-  core: { componentQueueRun, slimComponentLibraryForJob, componentsPromptBlock, componentLibraryEnsure, normalizeComponent, componentLibraryAdd, componentLibraryRemove, componentSetEnabled, componentEditTranslation, componentRestoreTranslation, componentApprove, componentUsable, componentOriginalIntact, componentHistoryPush, componentLibraryExport, componentLibraryImportJson, parseRedQuillUrl, extractRedQuillComponent, extractRedQuillDiscover, buildComponentTranslatePrompt, buildComponentValidatePrompt, parseComponentValidation, deterministicTranslationChecks, combineTranslationVerdict, componentApplyVerdict, detectComponentConflicts, selectComponents, componentSceneTags, componentSafetyScan, componentContentHash, COMPONENT_TYPES, COMPONENT_GROUPS, computeCanonDiff, undoCanonDiffItem, suggestCharacterCandidates, storyHealthReport, deterministicConsistencyCheck, buildConsistencyPrompt, parseConsistencyResponse, STEP_LABELS, buildLayeredMemoryRanges, upsertFrozenLayerSummary }
+  core: { componentExportSubset, componentsToMarkdown, parseComponentBulkText, componentSuggestKeywordCheck, buildComponentSuggestPrompt, parseComponentSuggestions, componentFromSuggestion, componentQueueRun, slimComponentLibraryForJob, componentsPromptBlock, componentLibraryEnsure, normalizeComponent, componentLibraryAdd, componentLibraryRemove, componentSetEnabled, componentEditTranslation, componentRestoreTranslation, componentApprove, componentUsable, componentOriginalIntact, componentHistoryPush, componentLibraryExport, componentLibraryImportJson, parseRedQuillUrl, extractRedQuillComponent, extractRedQuillDiscover, buildComponentTranslatePrompt, buildComponentValidatePrompt, parseComponentValidation, deterministicTranslationChecks, combineTranslationVerdict, componentApplyVerdict, detectComponentConflicts, selectComponents, componentSceneTags, componentSafetyScan, componentContentHash, COMPONENT_TYPES, COMPONENT_GROUPS, computeCanonDiff, undoCanonDiffItem, suggestCharacterCandidates, storyHealthReport, deterministicConsistencyCheck, buildConsistencyPrompt, parseConsistencyResponse, STEP_LABELS, buildLayeredMemoryRanges, upsertFrozenLayerSummary }
 };
 
 /* v11: móc kiểm thử — chỉ bật khi trang được nạp với window.__XTA_TEST__ = true (không ảnh hưởng người dùng thường). */
@@ -14722,7 +14979,7 @@ if(window.__XTA_TEST__){
     setIdbPut(fn){ idbPut = fn; }, getIdbPut(){ return idbPut; },
     newCharacter, newMainCharProfile, renderCharacters, generateNextChapterHint, mergeBackgroundChapter, autoFillNewCharacters, safeJsonParse, callAI, updateCharactersIncremental, updateWorldIncremental, updateCurrentStatusIncremental,
     mergeCharacterUpdate, saveMainCharFromForm, hydrateMainCharForm, renderItems, buildChapterContractForGeneration,
-    chapterWordLimits, condenseChapterToBounds, countWords
+    chapterWordLimits, condenseChapterToBounds, countWords, renderNextHintOptions, mergeBackgroundChapter, startBackgroundPostProcess
   };
 }
 })();

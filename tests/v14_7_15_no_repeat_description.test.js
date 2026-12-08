@@ -15,7 +15,7 @@ t('V14.7.45: chỉ NHẮC TÊN không tính là đã giới thiệu; có đoạn
   assert.equal(F.characterIntroduced(mk([{ text: desc }]), { name: 'Quỳnh Anh' }), true);
 });
 t('neo ngoại hình: chỉ lần đầu trong truyện, chống lặp, tối đa 1–2 chi tiết mới', () => {
-  const a = F.SCENE_APPEARANCE_ANCHOR; assert.match(a, /tả KỸ ở lần đầu tiên nhân vật xuất hiện trong truyện/); assert.match(a, /CHỐNG LẶP/); assert.match(a, /tối đa 1–2 chi tiết thân thể MỚI/);
+  const a = F.SCENE_APPEARANCE_ANCHOR; assert.match(a, /tả KỸ ở lần đầu tiên nhân vật xuất hiện trong truyện/); assert.match(a, /CHỐNG LẶP/); assert.match(a, /mỗi scene PHẢI có 1–2 chi tiết thân thể\/vẻ ngoài MỚI/);
   assert.ok(!/lần đầu trong chương, hoặc khi cảnh tả/.test(a));
 });
 t('văn chương thân thể và đường viết thường cũng chống lặp', () => { assert.match(F.BODY_PROSE_CRAFT, /Chỉ lần ĐẦU/); assert.match(F.appearanceAnchorPrompt({ mature: false }, false), /CHỐNG LẶP/); });
