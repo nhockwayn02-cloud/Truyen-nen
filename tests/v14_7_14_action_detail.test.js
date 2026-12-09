@@ -14,5 +14,5 @@ t('scene thường không nhận quy tắc hành động 18+', () => {
   assert.ok(!F.sceneProfileWithAnchor(st, { characters: ['A', 'B'], beat: 'họp bàn dự án' }, ['A', 'B']).includes('TẢ TỪNG HÀNH ĐỘNG 18+'));
   assert.ok(F.sceneProfileWithAnchor(st, { characters: ['A', 'B'], beat: 'cảnh nóng: bắt ả cởi đồ' }, ['A', 'B']).includes('TẢ TỪNG HÀNH ĐỘNG 18+'));
 });
-t('cảnh nóng được chia ngân sách từ lớn hơn cảnh thường cùng độ dài beat', () => { assert.match(core, /textHasNsfwKeyword\(g\.map\(x => x\.text\)\.join\(' '\)\) \? 1\.6 : 1/); });
+t('cảnh nóng được chia ngân sách từ lớn hơn cảnh thường cùng độ dài beat', () => { assert.match(core, /textHasNsfwKeyword\(g\.map\(x => x\.text\)\.join\(' '\)\) \? \(Number\(hotWeight\) > 0 \? Number\(hotWeight\) : 1\.6\) : 1/); });
 process.exit(bad ? 1 : 0);

@@ -1,5 +1,16 @@
 # CHANGELOG — Xưởng Truyện AI
 
+## [V14.9.4] — Mật độ tình tiết, đa dạng bối cảnh, độ dài cảnh nóng, ngoại hình chia đợt
+- **Mật độ tình tiết (cài đặt mới, mặc định VỪA):** thay lệnh cấm cứng "không tự thêm tuyến/nhân vật/địa điểm" bằng hạn mức. Chặt = như cũ; Vừa = tối đa 2 beat phụ [S], 1 nhân vật phụ có tên, 1 mầm tuyến phụ; Dày = 3/2/2. Địa điểm mới được phép nếu có câu cầu nối. Luôn cấm: đổi mục tiêu chính, đổi Canon, loại nhân vật quan trọng, bỏ/dời beat [R], sự kiện lớn ngoài brief.
+- **Đa dạng bối cảnh** (`settingVarietyBlock`, hàm thuần): nếu 3 chương gần nhất gần như toàn môi trường công việc thì kế hoạch chương PHẢI có ít nhất một cảnh ngoài đó (có cầu nối); liệt kê địa điểm đã khai báo nhưng lâu chưa dùng. Gợi ý chương sau (V14.9.2) được dặn nêu địa điểm và có ≥1 hướng ngoài môi trường cũ. Mức Chặt thì bỏ khối này.
+- **Độ dài cảnh nóng (cài đặt mới, mặc định DÀI):** sàn 2000 từ và Hot Finish 4000 KHÔNG đổi. Dài/Rất dài nới hệ số chia ngân sách cảnh nóng (1,6 → 2,0/2,4) và hệ số trần token (1,9 → 2,4/3,0, tối đa 8000), cho phép vượt mục tiêu 30%/40% nếu còn nội dung mới, và dặn dừng khi bắt đầu lặp. Tổng chương vẫn theo giới hạn từ.
+- **Ngoại hình lần đầu:** chia 2–3 đợt gắn vào hành động (khớp §3.1 văn bản Quy Tắc Nâng Cao), thêm tật/mùi/đồ bất ly thân.
+- **Tả thân thể:** ưu tiên ẩn dụ trực tiếp, "như/giống như" tối đa 2 lần mỗi cảnh (hết mâu thuẫn với luật câu §2.1).
+- **Dư âm cảnh nóng:** chỉ cần NGẮN (1–2 câu hoặc chi tiết đẩy truyện), không bắt chăm sóc/trò chuyện sau; vẫn cấm nhảy giờ/đổi chỗ giữa cảnh.
+- **Mục đích cảnh nóng đa dạng:** khối biến thể thêm "MỤC ĐÍCH CẢNH"; beat nóng tự chèn (`heatInjected`) bỏ khuôn "kháng cự → phản bội → điểm gãy", ghi rõ đồng thuận.
+- **Không đổi:** các quy tắc cảnh có kháng cự/ép buộc có từ trước (`EROTIC_ARC_PACING_CRAFT`, phần mô tả kế hoạch chương 18+) — chưa chỉnh. `layered-memory.js`, model, routing, Character DB.
+- **Test:** `v14_9_4_density_setting_hotlength` (22 ca) + mở rộng `e2e_worker_payload_v1493.py` (hai cài đặt mới tới worker). Sửa 1 test cũ (`v14_7_14`: regex theo mã nguồn của hệ số 1,6 nay có tham số hotWeight; hành vi mức Chuẩn giữ 1,6). **Toàn bộ MOCK**; chưa kiểm model thật.
+
 ## [V14.9.3] — Cảnh 18+ bớt công thức lặp, ngoại hình cụ thể hơn; sửa cài đặt không tới worker
 - **Lỗi do chính tôi gây ra, đã sửa:** cài đặt "Trần token hậu kỳ" (`postMaxTokens`, V14.8.9) và công tắc gợi ý nhóm (`nextHintOptionsEnabled`, V14.9.2) thuộc `GLOBAL_KEYS` nên bị loại khỏi `storyBlob` và KHÔNG tới worker nền (worker luôn dùng mặc định). Nay thêm vào danh sách re-add ở cả hai nơi tạo job. Test e2e `e2e_worker_payload_v1493.py` đọc body create-job (gzip) để kiểm.
 - **Nguyên nhân gốc của góp ý "tiết kiệm ngoại hình / chăm sóc sau thành nghi thức" nằm trong prompt của app:** khóa cảnh nóng ghi cứng "sau cảnh ~25%" và nhân vật đã giới thiệu bị dặn không tả lại. Nay: nhịp dẫn ~20% / diễn biến+cao trào ~65% / phần sau tối đa ~15%, không theo công thức cố định; mỗi scene PHẢI thêm 1–2 chi tiết thân thể/vẻ ngoài MỚI gắn với hành động (vẫn cấm đọc lại số đo); lần đầu tả 6–8 chi tiết theo thứ tự nhìn, gồm một nét không hoàn hảo và một chi tiết giác quan.

@@ -587,7 +587,7 @@ const SCENE_PROFILE_FIELDS = [['position', 'chức vụ/địa vị', 70], ['occ
   ['speech', 'cách nói', 70], ['goals', 'mục tiêu', 70], ['relevanceToMC', 'quan hệ với NVC', 70]];
 /* V14.7.4: neo ngoại hình cho đường viết từng scene (trước đây chỉ đường viết thường có): hồ sơ hình thể phải ra được thành chữ cụ thể. */
 /* V14.7.13: văn chương thân thể. Các neo trước đây ép "bằng con số" nên văn bản đọc như báo cáo ("dài 25 cm", "84-60-88"). Số liệu hồ sơ nay là dữ kiện ngầm cần DỊCH thành hình ảnh/cảm giác/tương phản. */
-const BODY_PROSE_CRAFT = 'VĂN CHƯƠNG THÂN THỂ — số đo/kích thước trong hồ sơ là DỮ KIỆN NGẦM, không phải câu để đọc ra. Cấm báo cáo khô kiểu "cao 1m68, 84-60-88", "dài 25 cm". Hãy để thân thể tự kể chuyện qua hình ảnh, cảm giác và tương phản: (1) hình ảnh vật thể/thiên nhiên hợp tông truyện (đầy như quả chín, eo nhỏ đến mức một vòng tay ôm trọn, thân gân guốc to bằng cổ tay...); (2) qua cảm nhận của người nhìn/chạm: ánh mắt dừng ở đâu, bàn tay bị nuốt chìm, trọng lượng, độ nóng, độ mềm/cứng, mùi, tiếng thở; (3) qua chuyển động và vải: bước đi rung nhẹ, vải căng/xô lệch/ướt/nút áo bị đẩy; (4) tương phản (eo nhỏ – hông nở, vẻ lạnh lùng – thân thể run rẩy, da trắng – vết đỏ). Mỗi bộ phận quan trọng tả thành một cụm 2–4 câu liền mạch, giàu giác quan, rồi mới tiếp tục hành động; con số nếu cần chỉ thoáng một lần và nằm trong hình ảnh (vd "to bằng cổ tay", "dài gần hai gang tay"), không nhắc lại. Chỉ lần ĐẦU một bộ phận/đặc điểm xuất hiện mới tả đầy đủ; các lần sau chỉ nhắc bằng MỘT chi tiết mới hoặc cảm giác (chạm, nặng, nóng, run), đổi hẳn góc nhìn/hình ảnh, không lặp lại hình dáng hay con số đã nêu.';
+const BODY_PROSE_CRAFT = 'VĂN CHƯƠNG THÂN THỂ — số đo/kích thước trong hồ sơ là DỮ KIỆN NGẦM, không phải câu để đọc ra. Cấm báo cáo khô kiểu "cao 1m68, 84-60-88", "dài 25 cm". Hãy để thân thể tự kể chuyện qua hình ảnh, cảm giác và tương phản: (1) hình ảnh vật thể/thiên nhiên hợp tông truyện, ưu tiên ẩn dụ/so sánh TRỰC TIẾP, hạn chế chữ "như/giống như" (tối đa 2 lần mỗi cảnh): eo nhỏ đến mức một vòng tay ôm trọn, thân gân guốc to bằng cổ tay, bầu ngực căng tròn quả chín...; (2) qua cảm nhận của người nhìn/chạm: ánh mắt dừng ở đâu, bàn tay bị nuốt chìm, trọng lượng, độ nóng, độ mềm/cứng, mùi, tiếng thở; (3) qua chuyển động và vải: bước đi rung nhẹ, vải căng/xô lệch/ướt/nút áo bị đẩy; (4) tương phản (eo nhỏ – hông nở, vẻ lạnh lùng – thân thể run rẩy, da trắng – vết đỏ). Mỗi bộ phận quan trọng tả thành một cụm 2–4 câu liền mạch, giàu giác quan, rồi mới tiếp tục hành động; con số nếu cần chỉ thoáng một lần và nằm trong hình ảnh (vd "to bằng cổ tay", "dài gần hai gang tay"), không nhắc lại. Chỉ lần ĐẦU một bộ phận/đặc điểm xuất hiện mới tả đầy đủ; các lần sau chỉ nhắc bằng MỘT chi tiết mới hoặc cảm giác (chạm, nặng, nóng, run), đổi hẳn góc nhìn/hình ảnh, không lặp lại hình dáng hay con số đã nêu.';
 const SCENE_APPEARANCE_ANCHOR = 'NEO NGOẠI HÌNH — người đọc phải hình dung được thân thể nhân vật: tả KỸ ở lần đầu tiên nhân vật xuất hiện trong truyện, nhắc NGẮN ở lần xuất hiện thứ hai, rồi thôi (và tả lại ngắn khi quay lại sau ≥ 6 chương vắng), hoặc khi trang phục/thân thể THAY ĐỔI, dựng chiều cao, dáng, kích thước/số đo, tóc-mắt-da ĐÚNG theo HỒ SƠ KHÓA thành hình ảnh cụ thể (không đọc số đo như báo cáo). Cấm tính từ trống đứng thay cho hình thể ("căng thẳng", "bó sát", "quyến rũ", "đầy đặn", "cao ráo"): phải gắn với phần cơ thể và một hình ảnh/cảm giác cụ thể; trang phục tả kèm cách nó ôm/hở/xô lệch trên đúng phần thân thể đó. Mục hồ sơ nào trống thì tự đặt chi tiết hợp lý và giữ nhất quán về sau. CHỐNG LẶP: nhân vật gắn nhãn ĐÃ GIỚI THIỆU thì TUYỆT ĐỐI không nhắc lại chiều cao/cân nặng/số đo/dáng đã tả, không mở scene hay chương bằng đoạn tả hình thể; số liệu hồ sơ chỉ để giữ nhất quán, không phải để đọc lại — mỗi scene PHẢI có 1–2 chi tiết thân thể/vẻ ngoài MỚI, cụ thể (đường nét, chất da, nếp vải, dấu vết, mùi, ánh sáng trên da/tóc) gắn với hành động hoặc trạng thái hiện tại, khác hẳn hình ảnh đã dùng — để người đọc luôn hình dung được nhân vật, không phải chỉ nhớ số đo. ' + BODY_PROSE_CRAFT;
 /* V14.7.10: hồ sơ 18+ (đặc điểm cơ thể/kích thước, sở thích, giới hạn) trước đây KHÔNG vào prompt viết từng scene nên cảnh nóng không có dữ kiện để tả,
    và không có chỉ dẫn tả phản ứng người chứng kiến (chỉ "to lớn"). Nay: scene nóng của truyện 18+ nhận các trường này + neo tả cụ thể. */
@@ -629,7 +629,7 @@ function characterIntroStage(st, c) {
 }
 function characterIntroduced(st, c) { return characterIntroStage(st, c) !== 'first'; }
 const INTRO_STAGE_TAG = {
-  first: ' [CHƯA GIỚI THIỆU — LẦN ĐẦU: tả KỸ trong MỘT đoạn riêng 6–8 chi tiết theo thứ tự mắt nhìn (vóc dáng → mặt → chi tiết nhỏ), có một nét KHÔNG hoàn hảo và một chi tiết giác quan, so sánh đời thường, lồng vào hành động; nếu đã tả trong chương này thì nhắc 1 chi tiết]',
+  first: ' [CHƯA GIỚI THIỆU — LẦN ĐẦU: chia 2–3 ĐỢT trong chương này (không dồn một đoạn dài), mỗi đợt gắn vào một hành động/phản ứng; tổng 6–8 chi tiết theo thứ tự mắt nhìn (vóc dáng → mặt/mắt/tóc → chi tiết nhỏ: tật, mùi, đồ bất ly thân), có một nét KHÔNG hoàn hảo và một chi tiết giác quan; nếu đã tả trong chương này thì nhắc 1 chi tiết]',
   reminder: ' [ĐÃ GIỚI THIỆU MỘT PHẦN — chỉ nhắc LẠI NGẮN 1–2 chi tiết nhận diện (tối đa một câu), dùng hình ảnh khác lần trước; không tả lại số đo/dáng/khuôn mặt đầy đủ]',
   done: ' [ĐÃ GIỚI THIỆU NGOẠI HÌNH — KHÔNG tả lại chiều cao/cân nặng/số đo/dáng/khuôn mặt; KHÔNG đọc lại số đo như báo cáo; nhưng mỗi scene PHẢI thêm 1–2 chi tiết thân thể/vẻ ngoài MỚI, cụ thể (đường nét, chất da, nếp vải, dấu vết, mùi, ánh sáng trên da) gắn với hành động hiện tại]'
 };
@@ -1465,6 +1465,15 @@ function sceneBridgeBlock(scene, prev) {
   if (!locDiff && !timeDiff) return '';
   return 'CẦU NỐI BẮT BUỘC: scene trước kết thúc ở "' + String(prev.location || '?').slice(0, 80) + '" (' + String(prev.time || '?').slice(0, 60) + '), scene này diễn ra ở "' + String(scene.location || '?').slice(0, 80) + '" (' + String(scene.time || '?').slice(0, 60) + '). Câu/đoạn ĐẦU TIÊN phải là 1–2 câu chuyển cảnh nêu rõ nhân vật rời đâu, đến đâu và thời điểm nào, rồi mới vào nội dung scene.';
 }
+/* V14.9.4: ĐỘ DÀI CẢNH NÓNG — sàn 2000 từ giữ nguyên (không đổi); mức này chỉ nới phần chia ngân sách và trần token cho cảnh nóng chính, và cho phép dài hơn mục tiêu khi còn nội dung MỚI. */
+const HOT_LENGTH_LEVELS = { standard: { weight: 1.6, tokens: 1.9, extra: 0 }, long: { weight: 2.0, tokens: 2.4, extra: 0.3 }, xlong: { weight: 2.4, tokens: 3.0, extra: 0.4 } };
+function hotLengthLevel(v) { v = String(v || '').toLowerCase(); return HOT_LENGTH_LEVELS[v] ? v : 'long'; }
+function hotLengthFactors(st) { return HOT_LENGTH_LEVELS[hotLengthLevel(st && st.hotSceneLength)]; }
+function hotLengthNote(st, scene) {
+  const f = hotLengthFactors(st); if (!f.extra || !isHotSceneDef(scene)) return '';
+  const t = Number(scene && scene.targetWords) || 0; if (!t) return '';
+  return 'ĐỘ DÀI CẢNH NÓNG: mục tiêu ' + t + ' từ là MỨC TỐI THIỂU; được viết dài hơn tới khoảng ' + Math.round(t * (1 + f.extra)) + ' từ NẾU còn diễn biến/chi tiết MỚI. Dừng khi bắt đầu lặp ý, lặp cụm hoặc lặp thế; không độn cho đủ.';
+}
 function buildAdaptiveSceneWritePrompt(o) {
   const s = o.scene || {}, limits = adaptiveChapterWordLimits(o.state || {});
   return [
@@ -1493,7 +1502,8 @@ function buildAdaptiveSceneWritePrompt(o) {
       ? 'ĐOẠN KẾT CHƯƠNG TRƯỚC — KHÓA CẢNH MỞ: phải nối đúng địa điểm, thời điểm và người đang có mặt. Nếu muốn chuyển từ đường phố/phòng/xe sang nơi khác, bắt buộc viết hành động di chuyển hoặc câu chuyển tự nhiên trước khi đổi cảnh; tuyệt đối không nhảy thẳng vào địa điểm mới:\n'
       : 'ĐUÔI SCENE TRƯỚC — nối tiếp, không lặp:\n') + compactSceneTail(o.previousTail, 2400) : 'Mở scene đầu chương.',
     o.isOpeningScene && o.prevUnfinished ? UNFINISHED_SCENE_RULE : '',
-    isHotSceneDef(o.scene) ? HOT_SCENE_COMPLETION_RULE : '',   // V14.7.53
+    isHotSceneDef(o.scene) ? HOT_SCENE_COMPLETION_RULE : '',
+    hotLengthNote(o.state || {}, o.scene),   // V14.7.53
     o.stateDelta ? 'STATE DELTA:\n' + JSON.stringify(compactSceneStateDelta(o.stateDelta)) : '',
     componentsBlockForScene(o, s),   // V14.9.0: Auto Component Selector (chỉ Component đã bật + đã qua kiểm tra, trong ngân sách token)
     o.style ? 'STYLE LOCK:\n' + String(o.style).replace(/\s+/g, ' ').slice(0, 2800) : '',
@@ -2039,7 +2049,7 @@ function injectHotBeat(graph, st, chapterContract) {
   let idx = graph.scenes.findIndex(sc => (sc.characters || []).some(n => normalizeName(n) === normalizeName(pn)) && (sc.characters || []).some(n => normalizeName(n) === normalizeName(mc)));
   if (idx < 0) idx = graph.scenes.length - 1;
   const sc = graph.scenes[idx];
-  sc.beats = (sc.beats || []).concat(['[S] cảnh nóng giữa ' + mc + ' và ' + pn + ' (đều trưởng thành): kháng cự → cơ thể phản bội → điểm gãy nhỏ → day dứt; đổi thế lực/quan hệ, nhân vật nữ chưa đổ hoàn toàn']);
+  sc.beats = (sc.beats || []).concat(['[S] cảnh nóng giữa ' + mc + ' và ' + pn + ' (đều trưởng thành, đồng thuận): chọn MỘT mục đích khác các cảnh nóng trước (đổi quan hệ, thử lòng tin, xung đột/ghen tuông bộc phát, tiết lộ điều giấu, hệ quả đời thường, áp lực bên ngoài); cảnh phải đổi được một điều cụ thể']);
   sc.characters = Array.from(new Set([].concat(sc.characters || [], [mc, pn])));
   sc.targetWords = Math.max(Number(sc.targetWords) || 0, 2000);
   graph.heatInjected = true;
@@ -2112,6 +2122,14 @@ function cultivationPlanBlock(o) {
     "- Lên kế hoạch nhịp: tiểu tầng tăng sau vài chương tích lũy, đột phá đại cảnh giới hiếm và phải được chuẩn bị; chương chưa đột phá vẫn phải cho thấy tiến độ tích lũy. Chỉ dùng tên cảnh giới trong thang của truyện."
   ].join("\n");
 }
+/* V14.9.4: MẬT ĐỘ TÌNH TIẾT — thay "cấm tự thêm" cứng bằng hạn mức có kiểm soát. tight = như cũ. */
+const PLOT_DENSITY_LEVELS = { tight: { beats: 0, chars: 0, threads: 0 }, medium: { beats: 2, chars: 1, threads: 1 }, dense: { beats: 3, chars: 2, threads: 2 } };
+function plotDensityLevel(v) { v = String(v || '').toLowerCase(); return v === 'tight' || v === 'dense' ? v : 'medium'; }
+function plotDensityBlock(level) {
+  level = plotDensityLevel(level); const L = PLOT_DENSITY_LEVELS[level];
+  if (!L.beats) return '';
+  return 'MẬT ĐỘ TÌNH TIẾT (mức ' + (level === 'dense' ? 'DÀY' : 'VỪA') + ') — truyện cần dày tình tiết nhưng vẫn trong kiểm soát. NGOÀI các beat [R] bắt buộc (phải đủ, đúng thứ tự, địa điểm, lời thoại, đạo cụ Outline đã chỉ định), được thêm TỐI ĐA ' + L.beats + ' beat phụ [S]; TỐI ĐA ' + L.chars + ' nhân vật phụ có tên mới (ghi họ tên, vai trò, lý do xuất hiện); TỐI ĐA ' + L.threads + ' mầm tuyến phụ (gắn nhãn "phụ", không ép chương sau phải đẩy tiếp); được dùng địa điểm mới hợp bối cảnh nếu có câu cầu nối (đi/di chuyển/thời gian trôi). Mọi phần thêm phải GẮN vào mục tiêu hoặc nhân vật chính (tạo áp lực, manh mối, hệ quả hoặc đối trọng), không đứng riêng. TUYỆT ĐỐI KHÔNG: đổi mục tiêu chính, đổi Canon/hồ sơ khóa, loại bỏ hoặc giết nhân vật quan trọng, đổi quan hệ chính khi Outline không ghi, rút gọn/bỏ/dời beat [R]. Mỗi beat phụ vẫn dùng đủ độ dài cảnh, không làm chương phình quá mục tiêu từ.';
+}
 function buildChapterPlanPrompt(o) {
   const userDirective = String(o.directive || "").trim(), userHint = String(o.hint || "").trim();
   const hintVerified = o.hintVerified !== false;
@@ -2132,7 +2150,9 @@ function buildChapterPlanPrompt(o) {
       effectiveHint ? ("GỢI Ý:\n" + effectiveHint) : "",
       "===== HẾT YÊU CẦU NGƯỜI DÙNG =====",
       "QUY TẮC ĐẶC BIỆT: Phải chuyển ĐẦY ĐỦ mọi chi tiết, hành động, mốc mở đầu, diễn biến và mốc kết thúc mà người dùng đã nêu thành kế hoạch. Không được bỏ sót, rút gọn, gộp nhịp hoặc thay thế chi tiết quan trọng.",
-      "Không tự thêm tuyến truyện, mục tiêu, nhân vật quan trọng, địa điểm mới hoặc biến cố lớn không có trong yêu cầu người dùng. Nếu cần nối các mốc, chỉ dùng diễn biến cầu nối tối thiểu để giữ liền mạch.",
+      (plotDensityLevel(o.plotDensity) === 'tight'
+        ? "Không tự thêm tuyến truyện, mục tiêu, nhân vật quan trọng, địa điểm mới hoặc biến cố lớn không có trong yêu cầu người dùng. Nếu cần nối các mốc, chỉ dùng diễn biến cầu nối tối thiểu để giữ liền mạch."
+        : "Không tự thêm mục tiêu chính hoặc biến cố lớn làm đổi Canon không có trong yêu cầu người dùng. Tuyến phụ, nhân vật phụ có tên và địa điểm mới chỉ được thêm TRONG HẠN MỨC của khối MẬT ĐỘ TÌNH TIẾT bên dưới; nối các mốc bằng diễn biến cầu nối hợp lý."),
       "Nếu yêu cầu có ghi rõ bắt đầu tại A và kết thúc tại B, A và B là hai ANCHOR BẮT BUỘC; kế hoạch phải đi từ A đến B và không mở tuyến khác làm lệch trọng tâm.",
       "CANON/CONFLICT POLICY: Canon đã xác nhận trong chương đã Sync và hồ sơ khóa là bất biến. Nếu Directive/Gợi ý yêu cầu retcon hoặc thay đổi canon, ghi mục CONFLICT, giữ canon cũ và chỉ áp dụng thay đổi khi người dùng xác nhận rõ đó là retcon có chủ đích.",
       "THỨ TỰ ƯU TIÊN: (1) canon đã xác nhận và hồ sơ khóa; (2) mệnh lệnh người dùng hiện tại nếu không retcon canon; (3) dòng Outline đúng chương; (4) gợi ý đã xác minh; (5) đề xuất riêng của AI. Khi hai nguồn cùng cấp mâu thuẫn, ghi CONFLICT và nêu phương án bị loại.",
@@ -2154,9 +2174,17 @@ function buildChapterPlanPrompt(o) {
     "9. DÒNG TỰ KIỂM TRA CUỐI KẾ HOẠCH: LEDGER_ORDER: R1 -> S1 -> R2 -> ... -> END | REQUIRED_DONE: R1,R2,... | STOP_AFTER: mã beat cuối cùng. Không được kết chương trước khi mọi [R] đã có bằng chứng; beat [S] không được dùng để tạo hard failure.",
     "8. Nếu có cảnh trưởng thành: mức intensity + structure + cảnh đó làm đổi điều gì (quan hệ/quyền lực/bí mật/hậu quả) và dẫn tới bước nào kế tiếp; không thay đổi phạm vi sự kiện người dùng đã chỉ định",
     "",
-    hasUserBrief ? "QUY TẮC CỨNG: Không thêm sự kiện lớn ngoài brief. Không tạo nhân vật quan trọng mới nếu không có lý do cốt truyện rõ ràng. Nếu có thể dùng nhân vật hiện có thì phải dùng nhân vật hiện có."
-                 : "QUY TẮC CỨNG: Không thêm sự kiện lớn thứ 4. Không tạo nhân vật quan trọng mới nếu không có lý do cốt truyện rõ ràng. Nếu có thể dùng nhân vật hiện có thì phải dùng nhân vật hiện có.",
-    hasUserBrief ? "ƯU TIÊN ĐỘ TRUNG THÀNH VỚI BRIEF: Không 'sáng tạo thêm cho hay'. Nhiệm vụ là chuyển brief thành kế hoạch có thể viết được, không phải mở rộng phạm vi truyện." : "",
+    hasUserBrief ? (plotDensityLevel(o.plotDensity) === 'tight'
+                 ? "QUY TẮC CỨNG: Không thêm sự kiện lớn ngoài brief. Không tạo nhân vật quan trọng mới nếu không có lý do cốt truyện rõ ràng. Nếu có thể dùng nhân vật hiện có thì phải dùng nhân vật hiện có."
+                 : "QUY TẮC CỨNG: Không thêm sự kiện LỚN ngoài brief. Nhân vật phụ mới chỉ trong hạn mức MẬT ĐỘ TÌNH TIẾT; nhân vật quan trọng mới cần lý do cốt truyện rõ ràng.")
+                 : (plotDensityLevel(o.plotDensity) === 'tight'
+                   ? "QUY TẮC CỨNG: Không thêm sự kiện lớn thứ 4. Không tạo nhân vật quan trọng mới nếu không có lý do cốt truyện rõ ràng. Nếu có thể dùng nhân vật hiện có thì phải dùng nhân vật hiện có."
+                   : "QUY TẮC CỨNG: Không thêm sự kiện lớn thứ 4. Nhân vật phụ mới chỉ trong hạn mức MẬT ĐỘ TÌNH TIẾT; nhân vật quan trọng mới cần lý do cốt truyện rõ ràng."),
+    hasUserBrief ? (plotDensityLevel(o.plotDensity) === 'tight'
+      ? "ƯU TIÊN ĐỘ TRUNG THÀNH VỚI BRIEF: Không 'sáng tạo thêm cho hay'. Nhiệm vụ là chuyển brief thành kế hoạch có thể viết được, không phải mở rộng phạm vi truyện."
+      : "ƯU TIÊN ĐỘ TRUNG THÀNH VỚI BRIEF: mọi beat [R] từ brief phải đủ và đúng. Phần dày thêm chỉ là beat [S] trong hạn mức MẬT ĐỘ TÌNH TIẾT, không thay thế hay làm lệch brief.") : "",
+    plotDensityBlock(o.plotDensity),
+    plotDensityLevel(o.plotDensity) === 'tight' ? '' : (o.settingBlock || ''),
     matureChapterPlanBlock(o),
     castPoolBlock(o.castPool, { allowNew: !!o.castAllowNew }),
     o.craftPlanBlock || '',
@@ -2486,7 +2514,7 @@ function hotActOpen(text) {
   return !HOT_CLIMAX_RE.test(paras.slice(ex[0]).join('\n\n'));       // đã có cao trào/dư âm ở đâu đó từ lúc bắt đầu cảnh nóng → coi như đã khép
 }
 function isHotSceneDef(scene) { const s = scene || {}; return HOT_BEAT_RE.test([s.purpose, s.mustChange].concat(Array.isArray(s.beats) ? s.beats : []).join(' ')); }
-const HOT_SCENE_COMPLETION_RULE = 'CẢNH NÓNG PHẢI ĐI TRỌN MỘT VÒNG TRONG CHÍNH SCENE NÀY: tiếp diễn → leo thang → cao trào → dư âm ngay tại chỗ. Nếu có biến cố chen ngang (bước chân, điện thoại, người đi ngang) thì viết phản ứng TẠI CHỖ (nín thở, khựng lại), khi nguy cơ qua đi PHẢI viết tiếp hành vi đang dở tới cao trào. TUYỆT ĐỐI không nhảy giờ ("vài phút sau", "đã đi lên tầng…"), không đổi địa điểm, không tóm tắt, không bỏ ngang để sang việc khác trước khi cảnh này khép lại.';
+const HOT_SCENE_COMPLETION_RULE = 'CẢNH NÓNG PHẢI ĐI TRỌN MỘT VÒNG TRONG CHÍNH SCENE NÀY: tiếp diễn → leo thang → cao trào → dư âm NGẮN ngay tại chỗ (có thể chỉ một–hai câu, một chi tiết, hoặc cắt ở hệ quả đẩy truyện đi tiếp; không cần chăm sóc/trò chuyện sau cảnh). Nếu có biến cố chen ngang (bước chân, điện thoại, người đi ngang) thì viết phản ứng TẠI CHỖ (nín thở, khựng lại), khi nguy cơ qua đi PHẢI viết tiếp hành vi đang dở tới cao trào. TUYỆT ĐỐI không nhảy giờ ("vài phút sau", "đã đi lên tầng…"), không đổi địa điểm, không tóm tắt, không bỏ ngang để sang việc khác trước khi cảnh này khép lại.';
 /* V14.7.54: scene SỤP GIỮA CHỪNG rồi bị cắt còn ~1/3 → các beat nửa sau (cao trào, dư âm, điểm gãy, nhiệm vụ mới) mất hẳn và vá cục bộ không chèn nổi. Viết tiếp đúng phần còn thiếu bằng MỘT lượt (model chính, nhiệt thấp). */
 function buildSalvageContinuePrompt(o) {
   const sc = o.scene || {}, beats = [String(sc.mustChange || '')].concat(Array.isArray(sc.beats) ? sc.beats : []).map(x => String(x).replace(/\s+/g, ' ').trim().slice(0, 220)).filter(Boolean);
@@ -4994,14 +5022,14 @@ function validateOutlineMapping(plan, items) {
   if (bridges > 1) errs.push('Có ' + bridges + ' scene không gắn mục Outline nào (chỉ được tối đa 1 scene nối/chuyển).');
   return errs.slice(0, 8);
 }
-function buildOutlineGraph(candidate, items, meta, limits, contract) {
+function buildOutlineGraph(candidate, items, meta, limits, contract, hotWeight) {
   const n = items.length, groups = [];
   const size = n <= 6 ? 1 : Math.ceil(n / 6);
   for (let i = 0; i < n; i += size) groups.push(items.slice(i, i + size).map((t, k) => ({ idx: i + k + 1, text: t })));
   const cs = (candidate && candidate.scenes) || [];
   const fallbackCast = ((contract && contract.allowedCharacters) || []).slice(0, 3);
   /* V14.7.14: nhóm beat là cảnh nóng được chia ngân sách từ x1,6 (tổng chương không đổi) để đủ chỗ tả từng hành động. */
-  const weights = groups.map(g => Math.max(200, g.reduce((a, x) => a + x.text.length, 0)) * (textHasNsfwKeyword(g.map(x => x.text).join(' ')) ? 1.6 : 1));
+  const weights = groups.map(g => Math.max(200, g.reduce((a, x) => a + x.text.length, 0)) * (textHasNsfwKeyword(g.map(x => x.text).join(' ')) ? (Number(hotWeight) > 0 ? Number(hotWeight) : 1.6) : 1));
   const wSum = weights.reduce((a, b) => a + b, 0);
   const scenes = groups.map((g, i) => {
     const ref = cs.length ? cs[Math.min(cs.length - 1, Math.floor(i * cs.length / groups.length))] : {};
@@ -5076,7 +5104,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
     if (rechecked.ok) { graph = lastCandidate; strippedCast = lastChecked.outsiders.slice(0, 8); }
     }
   }
-  if (!graph && outlineItems && lastCandidate && lastChecked && lastChecked.mappingOnly) { graph = buildOutlineGraph(lastCandidate, outlineItems, chapterContract.outlineMeta, limits, chapterContract); outlineMap = 'fallback'; }
+  if (!graph && outlineItems && lastCandidate && lastChecked && lastChecked.mappingOnly) { graph = buildOutlineGraph(lastCandidate, outlineItems, chapterContract.outlineMeta, limits, chapterContract, hotLengthFactors(st).weight); outlineMap = 'fallback'; }
   if (!graph && lastCandidate && lastChecked && lastChecked.heatOnly) { graph = injectHotBeat(lastCandidate, st, chapterContract); }
   if (!graph) return { rejected: true, reason: 'PLAN_REJECTED: ' + (planError || 'Scene Graph không hợp lệ') };
   if (chapterNeedsHeat(st) && !planHasHotBeat(graph)) graph = injectHotBeat(graph, st, chapterContract);
@@ -5175,7 +5203,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
       let text, rawDg = { bad: false, reasons: [] };
       try {
         const r = await callAI(prompt, {
-          maxTokens: Math.min(8000, Math.max(2000, Math.ceil(pScene.targetWords * (degenTries ? 1.5 : 1.9)))),   // V14.7.41: sau khi sụp → giới hạn ngắn hơn, nhiệt thấp, phạt lặp mạnh hơn
+          maxTokens: Math.min(8000, Math.max(2000, Math.ceil(pScene.targetWords * (degenTries ? 1.5 : (route.nsfw ? hotLengthFactors(st).tokens : 1.9))))),   // V14.7.41: sau khi sụp → giới hạn ngắn hơn, nhiệt thấp, phạt lặp mạnh hơn
           temperature: degenTries ? 0.55 : Math.max(0.5, (route.nsfw ? 0.78 : 0.72) - (sa ? 0.1 : 0)),
           modelOverride: (degenFallback && deps.fallbackModel) ? deps.fallbackModel : route.model,   // V14.7.39: lượt viết lại sau khi model sụp → dùng model chính
           systemPrompt: SCENE_SYSTEM_PROMPT,
@@ -6435,7 +6463,7 @@ function buildHintOptionsPrompt(o) {
   const lines = [
     'Bạn là biên tập viên kế hoạch truyện dài kỳ. Dựa vào CHƯƠNG ' + o.chapterNumber + ' vừa xong, đề xuất 4–5 hướng GỢI Ý cho CHƯƠNG ' + (Number(o.chapterNumber) + 1) + ', mỗi hướng gắn NHÓM. Chỉ trả MỘT JSON object, không markdown.',
     'Schema: {"options":[{"groups":["SPICE|PLOT|TENSION (1–2 nhóm)"],"title":"ngắn","characters":["tên nhân vật có thật"],"level":0,"newElement":"yếu tố MỚI của hướng này","text":"40–90 từ, nối trực tiếp điểm kết chương"}]}',
-    'NHÓM: PLOT = đẩy cốt truyện/thread; TENSION = áp lực, xung đột, đe dọa, công việc, thời hạn; SPICE = khai thác yếu tố 18+. Có thể kết hợp (vd ["SPICE","PLOT"]).',
+    'NHÓM: PLOT = đẩy cốt truyện/thread; TENSION = áp lực, xung đột, đe dọa, công việc, thời hạn; SPICE = khai thác yếu tố 18+. Mỗi hướng nên nêu địa điểm dự kiến; nếu các chương gần đây chỉ ở một loại nơi thì ít nhất MỘT hướng diễn ra NGOÀI môi trường đó. Có thể kết hợp (vd ["SPICE","PLOT"]).',
     'QUY TẮC: dùng nhân vật/thread hiện có, không tạo nhân vật quan trọng mới, không mâu thuẫn canon, không nhảy bước tâm lý; mỗi hướng khác nhau rõ rệt; text bám sát điểm kết chương dưới đây.',
     o.endingTail ? 'ĐIỂM KẾT CHƯƠNG (nguồn chuẩn):\n' + String(o.endingTail).slice(-1800) : '', o.summary ? 'TÓM TẮT CHƯƠNG:\n' + String(o.summary).slice(0, 1400) : '', o.status ? 'TÌNH TRẠNG HIỆN TẠI (rút gọn):\n' + String(o.status).slice(0, 1200) : '',
     o.threads ? 'THREAD/FORESHADOWING ĐANG MỞ:\n' + String(o.threads).slice(0, 700) : ''
@@ -6522,6 +6550,22 @@ function aftercareRitualScore(text) {
   const t = String(text || ''), tail = t.slice(Math.floor(t.length * 0.72));
   return AFTERCARE_RITUAL_RES.filter(r => r.test(tail)).length;
 }
+/* V14.9.4: ĐA DẠNG BỐI CẢNH — đếm loại nơi của vài chương gần nhất; nếu toàn một loại (vd văn phòng) thì yêu cầu ít nhất một cảnh ngoài đó + gợi ý nơi đã khai báo nhưng lâu chưa dùng. Hàm thuần. */
+const WORKPLACE_RE = /công ty|văn phòng|phòng họp|phòng làm việc|phòng giám đốc|tòa nhà|thang máy|sảnh|tầng \d+|cơ quan|phòng kho|khu kỹ thuật|phòng nhân sự/gi;
+const OUTSIDE_RE = /nhà riêng|nhà cô|nhà anh|nhà hắn|căn hộ|khách sạn|công viên|quán|nhà hàng|bar\b|bãi đỗ|bãi xe|trong xe|trên xe|sân bay|bãi biển|biển|chung cư|con phố|đường phố|bệnh viện|resort|biệt thự|chợ|ban công|hồ bơi|ký túc|sân thượng|bến|núi|rừng|ngoại ô|quê|chuyến công tác/gi;
+function settingVarietyBlock(st, opts) {
+  const o = opts || {}, prior = ((st && st.chapters) || []).filter(c => c && c.text), n = Math.max(2, Math.min(5, Number(o.window) || 3));
+  if (prior.length < 2) return '';
+  const recent = prior.slice(-n), cnt = (t, re) => (String(t).match(re) || []).length;
+  const stale = recent.every(c => { const w = cnt(c.text, WORKPLACE_RE), x = cnt(c.text, OUTSIDE_RE); return w >= 3 && w > x * 2; });
+  const recentText = recent.map(c => c.text).join('\n').toLowerCase();
+  const unused = ((st && st.locations) || []).filter(l => l && l.name && l.status !== 'closed' && !recentText.includes(String(l.name).toLowerCase()) && !new RegExp(WORKPLACE_RE.source, 'i').test(String(l.name))).slice(0, 4).map(l => l.name);
+  if (!stale && !unused.length) return '';
+  const lines = ['ĐA DẠNG BỐI CẢNH:'];
+  if (stale) lines.push('- ' + recent.length + ' chương gần nhất diễn ra gần như hoàn toàn trong môi trường công việc (công ty/văn phòng). Chương này PHẢI có ít nhất MỘT cảnh ngoài đó (nhà riêng, khách sạn, quán, xe, công viên, nơi công tác…) hợp bối cảnh truyện, có 1–2 câu cầu nối di chuyển/thời gian. Địa điểm mới không phải là tuyến truyện mới.');
+  if (unused.length) lines.push('- Địa điểm đã có trong truyện nhưng lâu chưa dùng, có thể quay lại nếu hợp: ' + unused.join(', ') + '.');
+  return lines.join('\n');
+}
 function eroticVarietyBlock(st, opts) {
   if (!st || !st.mature) return '';
   const o = opts || {}, prior = (st.chapters || []).filter(c => c && c.text), hot = prior.filter(c => textHasNsfwKeyword(c.text)), hotCount = hot.length;
@@ -6533,6 +6577,7 @@ function eroticVarietyBlock(st, opts) {
   const lines = ['BIẾN THỂ CẢNH NÓNG (phá công thức lặp; vẫn là người trưởng thành, đồng thuận, giữ đúng hồ sơ/canon):',
     '- KHÔNG theo công thức "trì hoãn có kiểm soát → cao trào → ôm/lau người/hỏi han/ngủ". Phần sau cảnh (nếu có) tối đa vài câu và KHÔNG phải nghi thức chăm sóc.' + (ritual >= 2 ? ' Cảnh nóng gần nhất đã kết bằng nghi thức chăm sóc sau (lau người/ôm/hỏi han…) → TUYỆT ĐỐI không lặp lại kiểu kết đó.' : ''),
     '- HÌNH THỨC KẾT CẢNH LẦN NÀY: ' + shape,
+    '- MỤC ĐÍCH CẢNH: không bắt mọi cảnh nóng phục vụ cùng một chức năng. Chọn khác cảnh trước: đổi quan hệ, thử lòng tin, xung đột/ghen tuông bộc phát, tiết lộ điều giấu, hệ quả đời thường, áp lực từ bên ngoài, hoặc đơn giản là ham muốn có lý do riêng. Cảnh phải đổi được MỘT điều cụ thể.',
     '- ' + HOT_DIALOGUE_RULE,
     '- BẤT NGỜ THỂ XÁC (chọn tự nhiên, ít nhất một, đừng liệt kê): ' + s1 + '; hoặc ' + s2 + '. Nó thay đổi nhịp cảnh chứ không chỉ để trang trí.',
     '- KHÔNG GIAN: ' + grit + '. Không dùng căn phòng sạch đẹp mặc định.',
@@ -8031,7 +8076,7 @@ async function generateOneChapter(job) {
     try {
       const hintMeta = chapterHintVerification(state, chapterNumber);
       const planPrompt = buildChapterPlanPrompt({ chapterNumber, context: mirrorContext, recent: recentBlocks.recentFullText, directive: state.directive, hint: hintMeta.text,
-        hintVerified: hintMeta.verified, maxNamedCharacters: normalizeStoryControl(state).maxNamedCharacters,
+        hintVerified: hintMeta.verified, maxNamedCharacters: normalizeStoryControl(state).maxNamedCharacters, plotDensity: state.plotDensity, settingBlock: settingVarietyBlock(state, {}),
         mainCharName: state.mainCharProfile && state.mainCharProfile.name, storyControl: storyControlPrompt(state),
         mature: !!state.mature, matureFocus: state.chapterMatureFocus, castPool: castPoolForPlan(state, chapterNumber), castAllowNew: recentNamedCastCount(state, chapterNumber) < 3, craftPlanBlock: chapterCraftPlanBlock(state, chapterNumber), cultivation: cultivationActive(state),
         heatFreeStreak: (() => { let n = 0; for (let i = chapterNumber - 2; i >= 0; i--) { const t = String(((state.chapters || [])[i] || {}).text || ""); if (!t || textHasNsfwKeyword(t)) break; n++; } return n; })() });

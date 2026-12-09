@@ -1,4 +1,4 @@
-"""E2E V14.9.3: cài đặt toàn cục postMaxTokens / nextHintOptionsEnabled PHẢI tới worker nền (body create-job). AI/mạng giả lập. Chạy: python3 tests/e2e_worker_payload_v1493.py"""
+"""E2E V14.9.3: cài đặt toàn cục postMaxTokens / nextHintOptionsEnabled PHẢI tới worker nền (body create-job; V14.9.4 thêm plotDensity/hotSceneLength). AI/mạng giả lập. Chạy: python3 tests/e2e_worker_payload_v1493.py"""
 import gzip, http.server, threading, socketserver, os, json, functools
 from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -27,13 +27,14 @@ with sync_playwright() as p:
     page.route("**/.netlify/functions/**", job)
     page.goto(f"http://127.0.0.1:{port}/index.html"); page.wait_for_timeout(900)
     r = page.evaluate("""async()=>{const s=__xta.state; s.apiKey='sk-test'; s.apiEndpoint='https://openrouter.ai/api/v1/chat/completions'; s.model='m';
-      s.postMaxTokens=7777; s.nextHintOptionsEnabled=false;
+      s.postMaxTokens=7777; s.nextHintOptionsEnabled=false; s.plotDensity='dense'; s.hotSceneLength='xlong';
       const ch={id:'c1',number:1,title:'C1',text:'Nội dung. '.repeat(200),wordCount:400,summary:'t',status:'DRAFT'}; s.chapters=[ch];
       try{ await __xta.startBackgroundPostProcess(ch,1,ch.text,null); return 'ok'; }catch(e){ return 'ERR '+e.message; } }""")
     body = cap["body"] or ""
     check("1. Gọi được tới create-job (có body)", cap["n"] >= 1 and len(body) > 0, str(r)[:120])
     check("2. postMaxTokens=7777 có trong payload", '"postMaxTokens":7777' in body.replace(" ", ""))
     check("3. nextHintOptionsEnabled=false có trong payload", '"nextHintOptionsEnabled":false' in body.replace(" ", ""))
+    check("3b. V14.9.4: plotDensity=dense và hotSceneLength=xlong có trong payload", '"plotDensity":"dense"' in body.replace(" ", "") and '"hotSceneLength":"xlong"' in body.replace(" ", ""))
     check("4. Không lộ API key giả trong log lỗi trang", not any("sk-test" in e for e in errs))
     try: b.close()
     except Exception: pass
