@@ -6498,6 +6498,18 @@ function spiceHintEligibility(st, chapterNumber, priorChapters) {
   const under = new Set(underageNames(st).map(normalizeName)), roster = Array.isArray(st.characters) ? st.characters : [];
   const ladder = submissionLadder(st, Number(chapterNumber) || ((st.chapters || []).length + 1), priorChapters);
   const eligible = [];
+  /* V14.9.5: mặc định BỎ cổng giai đoạn/tiếp xúc (spiceAlways !== false). Vẫn loại: dưới 18, đã chết, nhân vật chính. Tắt công tắc để trở về cổng cũ. */
+  if (!st || st.spiceAlways !== false) {
+    const mainKey = normalizeName(st && st.mainCharProfile && st.mainCharProfile.name), seenK = new Set();
+    const cand = ladder.map(x => ({ name: x.name, stage: x.stage, encounters: x.encounters })).concat(roster.filter(r => r && r.name).map(r => ({ name: r.name, stage: 1, encounters: 0 })));
+    cand.forEach(x => {
+      const key = normalizeName(x.name); if (!key || seenK.has(key) || key === mainKey || under.has(key)) return; seenK.add(key);
+      const c = roster.find(r => r && normalizeName(r.name) === key) || {};
+      if (c.dead || /^(nam|male|man|boy)$/i.test(String(c.gender || '').trim())) return;
+      eligible.push({ name: x.name, stage: Math.max(1, Math.min(4, Number(x.stage) || 1)), encounters: Number(x.encounters) || 0 });
+    });
+    return { adult: true, always: true, eligible: eligible.slice(0, 8), reason: eligible.length ? '' : 'chưa có nhân vật nữ trưởng thành nào trong hồ sơ' };
+  }
   ladder.forEach(x => {
     const key = normalizeName(x.name), c = roster.find(r => r && normalizeName(r.name) === key) || {};
     if (under.has(key) || c.dead || /\b(nam|male|man|boy)\b/i.test(String(c.gender || '')) || /^nam$/i.test(String(c.gender || '').trim())) return;
@@ -6509,15 +6521,17 @@ function buildHintOptionsPrompt(o) {
   o = o || {}; const el = o.eligibility || { adult: false, eligible: [] }, spice = !!(el.adult && el.eligible.length), fresh = (o.freshAxes || []).slice(0, 8).join('; '), used = (o.usedAxes || []).slice(0, 8).join('; ');
   const lines = [
     'Bạn là biên tập viên kế hoạch truyện dài kỳ. Dựa vào CHƯƠNG ' + o.chapterNumber + ' vừa xong, đề xuất 4–5 hướng GỢI Ý cho CHƯƠNG ' + (Number(o.chapterNumber) + 1) + ', mỗi hướng gắn NHÓM. Chỉ trả MỘT JSON object, không markdown.',
-    'Schema: {"options":[{"groups":["SPICE|PLOT|TENSION (1–2 nhóm)"],"title":"ngắn","characters":["tên nhân vật có thật"],"level":0,"newElement":"yếu tố MỚI của hướng này","text":"40–90 từ, nối trực tiếp điểm kết chương"}]}',
+    'Schema: {"options":[{"groups":["SPICE|PLOT|TENSION (1–2 nhóm)"],"title":"ngắn","characters":["tên nhân vật có thật"],"level":0,"newElement":"yếu tố MỚI của hướng này","text":"' + (el.always ? '100–180 từ: nêu cảnh, địa điểm, diễn biến chính và hệ quả' : '40–90 từ') + ', nối trực tiếp điểm kết chương"}]}',
     'NHÓM: PLOT = đẩy cốt truyện/thread; TENSION = áp lực, xung đột, đe dọa, công việc, thời hạn; SPICE = khai thác yếu tố 18+. Mỗi hướng nên nêu địa điểm dự kiến; nếu các chương gần đây chỉ ở một loại nơi thì ít nhất MỘT hướng diễn ra NGOÀI môi trường đó. Có thể kết hợp (vd ["SPICE","PLOT"]).',
-    'QUY TẮC: dùng nhân vật/thread hiện có, không tạo nhân vật quan trọng mới, không mâu thuẫn canon, không nhảy bước tâm lý; mỗi hướng khác nhau rõ rệt; text bám sát điểm kết chương dưới đây.',
+    el.always
+      ? 'QUY TẮC: ưu tiên nhân vật/thread hiện có (được gợi ý tối đa 1 nhân vật phụ mới nếu cần, ghi tên và vai trò), không mâu thuẫn canon; mỗi hướng khác nhau rõ rệt; text bám sát điểm kết chương dưới đây. PLOT/TENSION phải SẮC và có giá phải trả: trả thù, phản đòn, thủ đoạn, bẫy, kẻ địch mạnh lên, mất mát hoặc lộ điểm yếu; không viết hướng an toàn, nhạt, kết thúc êm.'
+      : 'QUY TẮC: dùng nhân vật/thread hiện có, không tạo nhân vật quan trọng mới, không mâu thuẫn canon, không nhảy bước tâm lý; mỗi hướng khác nhau rõ rệt; text bám sát điểm kết chương dưới đây.',
     o.endingTail ? 'ĐIỂM KẾT CHƯƠNG (nguồn chuẩn):\n' + String(o.endingTail).slice(-1800) : '', o.summary ? 'TÓM TẮT CHƯƠNG:\n' + String(o.summary).slice(0, 1400) : '', o.status ? 'TÌNH TRẠNG HIỆN TẠI (rút gọn):\n' + String(o.status).slice(0, 1200) : '',
     o.threads ? 'THREAD/FORESHADOWING ĐANG MỞ:\n' + String(o.threads).slice(0, 700) : ''
   ];
   if (spice) {
-    lines.push('ĐIỀU KIỆN SPICE ĐÃ ĐỦ (do hệ thống xác định) — nhân vật được phép: ' + el.eligible.map(x => x.name + ' (giai đoạn ' + x.stage + ': ' + (HINT_STAGE_LABEL[x.stage] || '') + ')').join('; ') + '.',
-      'BẮT BUỘC: (a) có ÍT NHẤT 1 hướng thuộc SPICE, và KHÔNG được chỉ toàn PLOT/TENSION; (b) ưu tiên ÍT NHẤT 1 hướng KẾT HỢP SPICE với PLOT hoặc TENSION (vd vừa xử lý áp lực công việc vừa chơi một nhiệm vụ/luật chơi mà nhân vật đã chấp nhận); (c) hướng SPICE phải ghi characters ⊂ danh sách được phép, "level" = giai đoạn muốn khai thác (SỐ, KHÔNG vượt giai đoạn của nhân vật đó; không đẩy nhanh), và "newElement" là yếu tố MỚI (thử thách/địa điểm/luật lệ/mức độ công khai tăng dần)' + (fresh ? '; ưu tiên kiểu chưa dùng: ' + fresh : '') + (used ? '; tránh lặp kiểu đã dùng: ' + used : '') + '; (d) mọi nhân vật trong hướng SPICE đều là người trưởng thành và đồng thuận; lời từ chối/kháng cự của nhân vật được tôn trọng trong mạch truyện, không dùng ép buộc, uy hiếp hay bí mật làm đòn bẩy.');
+    lines.push((el.always ? 'SPICE LUÔN ĐƯỢC PHÉP (công tắc bật, không xét giai đoạn) — nhân vật được phép: ' : 'ĐIỀU KIỆN SPICE ĐÃ ĐỦ (do hệ thống xác định) — nhân vật được phép: ') + el.eligible.map(x => x.name + ' (giai đoạn ' + x.stage + ': ' + (HINT_STAGE_LABEL[x.stage] || '') + ')').join('; ') + '.',
+      'BẮT BUỘC: (a) có ÍT NHẤT 1 hướng thuộc SPICE, và KHÔNG được chỉ toàn PLOT/TENSION; (b) ưu tiên ÍT NHẤT 1 hướng KẾT HỢP SPICE với PLOT hoặc TENSION (vd vừa xử lý áp lực công việc vừa chơi một nhiệm vụ/luật chơi mà nhân vật đã chấp nhận); (c) hướng SPICE phải ghi characters ⊂ danh sách được phép, "level" = ' + (el.always ? 'mức muốn khai thác (SỐ 1–4, 1 nhẹ → 4 nặng nhất, KHÔNG bị giới hạn bởi giai đoạn)' : 'giai đoạn muốn khai thác (SỐ, KHÔNG vượt giai đoạn của nhân vật đó; không đẩy nhanh)') + ', và "newElement" là yếu tố MỚI (thử thách/địa điểm/luật lệ/mức độ công khai tăng dần)' + (fresh ? '; ưu tiên kiểu chưa dùng: ' + fresh : '') + (used ? '; tránh lặp kiểu đã dùng: ' + used : '') + '; (d) mọi nhân vật trong hướng SPICE đều là người trưởng thành và đồng thuận; lời từ chối/kháng cự của nhân vật được tôn trọng trong mạch truyện, không dùng ép buộc, uy hiếp hay bí mật làm đòn bẩy.');
   } else lines.push('ĐIỀU KIỆN SPICE CHƯA ĐỦ (' + (el.reason || 'không rõ') + '): CHỈ dùng nhóm PLOT và TENSION, KHÔNG đề xuất nội dung tình dục. Để level = 0.');
   if (o.retryReason) lines.push('LẦN TRƯỚC BỊ TỪ CHỐI VÌ: ' + String(o.retryReason).slice(0, 400) + ' — hãy sửa đúng các điểm này.');
   return lines.filter(Boolean).join('\n\n');
@@ -6544,12 +6558,12 @@ function validateHintOptions(text, ctx) {
       chars = chars.filter(c => eligMap.has(normalizeName(c)));
       if (!chars.length) return out.issues.push('#' + (i + 1) + ' (SPICE) bị loại: không gắn nhân vật đủ điều kiện');
       const cap = Math.max.apply(null, chars.map(c => eligMap.get(normalizeName(c)).stage));
-      if (level > cap) return out.issues.push('#' + (i + 1) + ' (SPICE) bị loại: level ' + level + ' vượt giai đoạn cho phép (' + cap + ') — không đẩy nhanh');
+      if (!el.always && level > cap) return out.issues.push('#' + (i + 1) + ' (SPICE) bị loại: level ' + level + ' vượt giai đoạn cho phép (' + cap + ') — không đẩy nhanh');
       if (newEl.length < 3) return out.issues.push('#' + (i + 1) + ' (SPICE) bị loại: thiếu yếu tố mới');
     } else if (rosterNames.size) chars = chars.filter(c => rosterNames.has(normalizeName(c)));
     const key = normalizeName(text).slice(0, 80); if (seen.has(key)) return out.issues.push('#' + (i + 1) + ' bị loại: trùng ý'); seen.add(key);
     if (out.options.length >= 6) return out.issues.push('#' + (i + 1) + ' bị loại: vượt 6 hướng');
-    out.options.push({ id: 'ho_' + (i + 1), groups, title, characters: chars.slice(0, 4), level: groups.indexOf('SPICE') >= 0 ? level : 0, newElement: newEl, text, needsReview: scan.needsReview });
+    out.options.push({ id: 'ho_' + (i + 1), groups, title, characters: chars.slice(0, 4), level: groups.indexOf('SPICE') >= 0 ? Math.min(4, level) : 0, newElement: newEl, text, needsReview: scan.needsReview });
   });
   out.spiceCount = out.options.filter(o => o.groups.indexOf('SPICE') >= 0).length;
   out.comboCount = out.options.filter(o => o.groups.indexOf('SPICE') >= 0 && o.groups.some(g => g !== 'SPICE')).length;
@@ -7260,7 +7274,7 @@ function bootstrapStorage(){
   currentStoryId = (lastId && storiesIndex.some(x=>x.id===lastId)) ? lastId : storiesIndex[0].id;
 }
 
-const GLOBAL_KEYS = ["plotDensity","hotSceneLength","nextHintOptionsEnabled","apiEndpoint","apiKey","model","modelNsfw","nsfwMode","nsfwAutoThreshold",
+const GLOBAL_KEYS = ["spiceAlways","plotDensity","hotSceneLength","nextHintOptionsEnabled","apiEndpoint","apiKey","model","modelNsfw","nsfwMode","nsfwAutoThreshold",
   "descriptionLevel","explicitLevel","advancedRules","autoIntervalSec","includeKeyOnExport",
   "spellCheckEnabled","autoContinueEnabled","autoSummaryEnabled","autoSceneEnabled",
   "dupCheckEnabled","streamingEnabled","queueEnabled","parallelEnabled","checkpointEnabled",
@@ -8974,6 +8988,8 @@ chapterWordMinInput.addEventListener("change", saveChapterWordBounds);
 chapterWordMaxInput.addEventListener("change", saveChapterWordBounds);
 /* V14.9.4: Mật độ tình tiết + độ dài cảnh nóng */
 [["plotDensitySel","plotDensity",["tight","medium","dense"],"medium"],["hotSceneLengthSel","hotSceneLength",["standard","long","xlong"],"long"]].forEach(([id,key,ok,def])=>{ const el=$ID(id); if(el) el.addEventListener("change",()=>{ state[key]=ok.includes(el.value)?el.value:def; persist(); }); });
+const spiceAlwaysChk = $ID("spiceAlwaysChk");
+if (spiceAlwaysChk) spiceAlwaysChk.addEventListener("change", ()=>{ state.spiceAlways = !!spiceAlwaysChk.checked; persist(); try{ renderNextHintOptions(); }catch(e){} });
 const nextHintOptionsChk = $ID("nextHintOptionsChk");
 if (nextHintOptionsChk) nextHintOptionsChk.addEventListener("change", ()=>{ state.nextHintOptionsEnabled = !!nextHintOptionsChk.checked; if(!state.nextHintOptionsEnabled) state.nextHintOptions = null; persist(); try{ renderNextHintOptions(); }catch(e){} });
 const requireTargetChk = $ID("requireTargetWordsChk");
@@ -14092,7 +14108,7 @@ function hydrateFormFromState(){
   minWordsInput.value = state.minChapterWords || 5000;
   chapterWordMinInput.value = state.chapterWordMin || ""; chapterWordMaxInput.value = state.chapterWordMax || "";
   autoContinueMaxInput.value = state.autoContinueMax || 4;
-  { const _pmt = $ID("postMaxTokensInput"); if (_pmt) _pmt.value = state.postMaxTokens || ""; const _rt = $ID("requireTargetWordsChk"); if (_rt) _rt.checked = state.requireTargetWords === true; const _nh = $ID("nextHintOptionsChk"); if (_nh) _nh.checked = state.nextHintOptionsEnabled !== false; const _pd = $ID("plotDensitySel"); if (_pd) _pd.value = plotDensityLevel(state.plotDensity); const _hl = $ID("hotSceneLengthSel"); if (_hl) _hl.value = hotLengthLevel(state.hotSceneLength); }
+  { const _pmt = $ID("postMaxTokensInput"); if (_pmt) _pmt.value = state.postMaxTokens || ""; const _rt = $ID("requireTargetWordsChk"); if (_rt) _rt.checked = state.requireTargetWords === true; const _nh = $ID("nextHintOptionsChk"); if (_nh) _nh.checked = state.nextHintOptionsEnabled !== false; const _sa = $ID("spiceAlwaysChk"); if (_sa) _sa.checked = state.spiceAlways !== false; const _pd = $ID("plotDensitySel"); if (_pd) _pd.value = plotDensityLevel(state.plotDensity); const _hl = $ID("hotSceneLengthSel"); if (_hl) _hl.value = hotLengthLevel(state.hotSceneLength); }
   descriptionLevelSelect.value = state.descriptionLevel || "balanced";
   explicitLevelSelect.value = state.explicitLevel || "sensual";
   const v = state.vocabulary || {};
@@ -14430,7 +14446,7 @@ async function startBackgroundPostProcess(chapterObj, chapterNumber, text, brief
     c.briefUsed=briefUsed==null?c.briefUsed:briefUsed;
     storyBlob.chapters[chapterNumber-1]=c;
   }
-  ["minChapterWords","requireTargetWords","descriptionLevel","explicitLevel","nsfwMode","nsfwAutoThreshold","chapterMatureFocus","modelNsfw","advancedRules","includeScenesInPrompt","autoContinueMax","spellCheckEnabled","adaptiveScenePipeline","semanticProseAuto","beatLedgerCheck","sceneAiReview","accuracyMode","qualityMaxAttempts","stepModels","postMaxTokens","nextHintOptionsEnabled","plotDensity","hotSceneLength"].forEach(k=>{if(state[k]!==undefined)storyBlob[k]=state[k];});   /* V14.9.3: GLOBAL_KEYS bị loại khỏi storyBlob — phải liệt kê ở đây thì worker mới nhận (trước đây postMaxTokens V14.8.9 và nextHintOptionsEnabled V14.9.2 KHÔNG tới được worker) */
+  ["minChapterWords","requireTargetWords","descriptionLevel","explicitLevel","nsfwMode","nsfwAutoThreshold","chapterMatureFocus","modelNsfw","advancedRules","includeScenesInPrompt","autoContinueMax","spellCheckEnabled","adaptiveScenePipeline","semanticProseAuto","beatLedgerCheck","sceneAiReview","accuracyMode","qualityMaxAttempts","stepModels","postMaxTokens","nextHintOptionsEnabled","plotDensity","hotSceneLength","spiceAlways"].forEach(k=>{if(state[k]!==undefined)storyBlob[k]=state[k];});   /* V14.9.3: GLOBAL_KEYS bị loại khỏi storyBlob — phải liệt kê ở đây thì worker mới nhận (trước đây postMaxTokens V14.8.9 và nextHintOptionsEnabled V14.9.2 KHÔNG tới được worker) */
   const payload={
     mode:"postprocess", chapterNumber:Number(chapterNumber),
     hintStyle:state.hintStyle||"normal", hintFormat:state.hintFormat||"detail",
@@ -14757,7 +14773,7 @@ async function startBackgroundDraft(){
     if(!ch||typeof ch!=="object") return ch;
     const o=Object.assign({},ch); BG_HEAVY_CHAPTER_KEYS.forEach(k=>{ delete o[k]; }); return o;
   });
-  ["minChapterWords","requireTargetWords","descriptionLevel","explicitLevel","nsfwMode","nsfwAutoThreshold","chapterMatureFocus","modelNsfw","advancedRules","includeScenesInPrompt","autoContinueMax","spellCheckEnabled","adaptiveScenePipeline","semanticProseAuto","beatLedgerCheck","sceneAiReview","accuracyMode","qualityMaxAttempts","stepModels","postMaxTokens","nextHintOptionsEnabled","plotDensity","hotSceneLength"].forEach(k=>{if(state[k]!==undefined)storyBlob[k]=state[k];});   /* V14.9.3: GLOBAL_KEYS bị loại khỏi storyBlob — phải liệt kê ở đây thì worker mới nhận (trước đây postMaxTokens V14.8.9 và nextHintOptionsEnabled V14.9.2 KHÔNG tới được worker) */
+  ["minChapterWords","requireTargetWords","descriptionLevel","explicitLevel","nsfwMode","nsfwAutoThreshold","chapterMatureFocus","modelNsfw","advancedRules","includeScenesInPrompt","autoContinueMax","spellCheckEnabled","adaptiveScenePipeline","semanticProseAuto","beatLedgerCheck","sceneAiReview","accuracyMode","qualityMaxAttempts","stepModels","postMaxTokens","nextHintOptionsEnabled","plotDensity","hotSceneLength","spiceAlways"].forEach(k=>{if(state[k]!==undefined)storyBlob[k]=state[k];});   /* V14.9.3: GLOBAL_KEYS bị loại khỏi storyBlob — phải liệt kê ở đây thì worker mới nhận (trước đây postMaxTokens V14.8.9 và nextHintOptionsEnabled V14.9.2 KHÔNG tới được worker) */
   storyBlob.adaptiveScenePipeline=true; // nháp nền luôn dùng pipeline Contract-first
   const payload={
     mode:"write", draftOnly:true, quickCheck:(($ID("bgQuickCheck")||{}).checked!==false), autoFixQuick:(($ID("bgAutoFixQuick")||{}).checked!==false), chapterNumber,

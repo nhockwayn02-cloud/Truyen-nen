@@ -79,6 +79,7 @@ const dir = __dirname; const suites = [
   ["V14.9.0 Thư viện Components + RedQuill Importer (mock)", process.execPath, ["v14_9_0_component_library.test.js"]],
   ["V14.9.1 Xuất/nhập không cần AI/đề xuất theo từ khoá (mock)", process.execPath, ["v14_9_1_component_export_import_suggest.test.js"]],
   ["V14.9.2 Gợi ý chương sau theo nhóm + gợi ý cũ bị gắn lại (mock)", process.execPath, ["v14_9_2_hint_options_stale_hint.test.js"]],
+  ["V14.9.5 SPICE luôn cho phép + gợi ý dài (mock)", process.execPath, ["v14_9_5_spice_always_hint.test.js"]],
   ["V14.9.4 Mật độ tình tiết + bối cảnh + độ dài cảnh nóng (mock)", process.execPath, ["v14_9_4_density_setting_hotlength.test.js"]],
   ["V14.9.3 Biến thể cảnh nóng + neo ngoại hình (mock)", process.execPath, ["v14_9_3_hot_variety_appearance.test.js"]],
   ["E2E Thư viện Components (iPhone viewport, mock)", "python3", ["e2e_components.py"], {}, true],

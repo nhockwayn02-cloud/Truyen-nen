@@ -1,5 +1,12 @@
 # CHANGELOG — Xưởng Truyện AI
 
+## [V14.9.5] — Gợi ý chương sau: bỏ cổng giai đoạn SPICE, gợi ý dài hơn, PLOT/TENSION sắc hơn
+- **Công tắc mới "Luôn cho phép gợi ý 18+" (mặc định BẬT):** bỏ điều kiện "đã có tiếp xúc thân mật + giai đoạn ≥ 2". Gợi ý SPICE có thể xuất hiện từ chương đầu, level 1–4 tự do (bỏ giới hạn "level ≤ giai đoạn"). Vẫn loại: nhân vật dưới 18 tuổi, đã chết, nhân vật chính. Tắt công tắc = quay lại cổng cũ nguyên văn.
+- **Gợi ý dài hơn:** hướng 100–180 từ (cảnh, địa điểm, diễn biến, hệ quả) thay vì 40–90 từ; cho phép gợi ý tối đa 1 nhân vật phụ mới (thay vì cấm tuyệt đối); dòng NEXT HINT của hậu kỳ nới theo mức Mật độ tình tiết.
+- **PLOT/TENSION sắc hơn:** prompt yêu cầu trả thù, phản đòn, thủ đoạn, bẫy, kẻ địch mạnh lên, mất mát — không viết hướng an toàn, nhạt.
+- **Giữ nguyên (không đổi):** điều khoản mọi người trong cảnh đều trưởng thành và đồng thuận, lời từ chối/kháng cự được tôn trọng, không dùng ép buộc/uy hiếp/bí mật làm đòn bẩy; bộ lọc an toàn `componentSafetyScan`.
+- **Test:** `v14_9_5_spice_always_hint` (13 ca) + mở rộng `e2e_worker_payload_v1493.py`. Sửa test cũ `v14_9_2_hint_options_stale_hint` (2 fixture thêm `spiceAlways:false` để tiếp tục kiểm cổng cũ; mọi assertion giữ nguyên). Test V14.9.4 #20 chỉnh regex vì GLOBAL_KEYS có thêm khóa. **Toàn bộ MOCK**.
+
 ## [V14.9.4] — Mật độ tình tiết, đa dạng bối cảnh, độ dài cảnh nóng, ngoại hình chia đợt
 - **Mật độ tình tiết (cài đặt mới, mặc định VỪA):** thay lệnh cấm cứng "không tự thêm tuyến/nhân vật/địa điểm" bằng hạn mức. Chặt = như cũ; Vừa = tối đa 2 beat phụ [S], 1 nhân vật phụ có tên, 1 mầm tuyến phụ; Dày = 3/2/2. Địa điểm mới được phép nếu có câu cầu nối. Luôn cấm: đổi mục tiêu chính, đổi Canon, loại nhân vật quan trọng, bỏ/dời beat [R], sự kiện lớn ngoài brief.
 - **Đa dạng bối cảnh** (`settingVarietyBlock`, hàm thuần): nếu 3 chương gần nhất gần như toàn môi trường công việc thì kế hoạch chương PHẢI có ít nhất một cảnh ngoài đó (có cầu nối); liệt kê địa điểm đã khai báo nhưng lâu chưa dùng. Gợi ý chương sau (V14.9.2) được dặn nêu địa điểm và có ≥1 hướng ngoài môi trường cũ. Mức Chặt thì bỏ khối này.

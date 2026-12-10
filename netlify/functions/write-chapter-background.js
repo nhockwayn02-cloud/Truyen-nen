@@ -6451,6 +6451,18 @@ function spiceHintEligibility(st, chapterNumber, priorChapters) {
   const under = new Set(underageNames(st).map(normalizeName)), roster = Array.isArray(st.characters) ? st.characters : [];
   const ladder = submissionLadder(st, Number(chapterNumber) || ((st.chapters || []).length + 1), priorChapters);
   const eligible = [];
+  /* V14.9.5: mặc định BỎ cổng giai đoạn/tiếp xúc (spiceAlways !== false). Vẫn loại: dưới 18, đã chết, nhân vật chính. Tắt công tắc để trở về cổng cũ. */
+  if (!st || st.spiceAlways !== false) {
+    const mainKey = normalizeName(st && st.mainCharProfile && st.mainCharProfile.name), seenK = new Set();
+    const cand = ladder.map(x => ({ name: x.name, stage: x.stage, encounters: x.encounters })).concat(roster.filter(r => r && r.name).map(r => ({ name: r.name, stage: 1, encounters: 0 })));
+    cand.forEach(x => {
+      const key = normalizeName(x.name); if (!key || seenK.has(key) || key === mainKey || under.has(key)) return; seenK.add(key);
+      const c = roster.find(r => r && normalizeName(r.name) === key) || {};
+      if (c.dead || /^(nam|male|man|boy)$/i.test(String(c.gender || '').trim())) return;
+      eligible.push({ name: x.name, stage: Math.max(1, Math.min(4, Number(x.stage) || 1)), encounters: Number(x.encounters) || 0 });
+    });
+    return { adult: true, always: true, eligible: eligible.slice(0, 8), reason: eligible.length ? '' : 'chưa có nhân vật nữ trưởng thành nào trong hồ sơ' };
+  }
   ladder.forEach(x => {
     const key = normalizeName(x.name), c = roster.find(r => r && normalizeName(r.name) === key) || {};
     if (under.has(key) || c.dead || /\b(nam|male|man|boy)\b/i.test(String(c.gender || '')) || /^nam$/i.test(String(c.gender || '').trim())) return;
@@ -6462,15 +6474,17 @@ function buildHintOptionsPrompt(o) {
   o = o || {}; const el = o.eligibility || { adult: false, eligible: [] }, spice = !!(el.adult && el.eligible.length), fresh = (o.freshAxes || []).slice(0, 8).join('; '), used = (o.usedAxes || []).slice(0, 8).join('; ');
   const lines = [
     'Bạn là biên tập viên kế hoạch truyện dài kỳ. Dựa vào CHƯƠNG ' + o.chapterNumber + ' vừa xong, đề xuất 4–5 hướng GỢI Ý cho CHƯƠNG ' + (Number(o.chapterNumber) + 1) + ', mỗi hướng gắn NHÓM. Chỉ trả MỘT JSON object, không markdown.',
-    'Schema: {"options":[{"groups":["SPICE|PLOT|TENSION (1–2 nhóm)"],"title":"ngắn","characters":["tên nhân vật có thật"],"level":0,"newElement":"yếu tố MỚI của hướng này","text":"40–90 từ, nối trực tiếp điểm kết chương"}]}',
+    'Schema: {"options":[{"groups":["SPICE|PLOT|TENSION (1–2 nhóm)"],"title":"ngắn","characters":["tên nhân vật có thật"],"level":0,"newElement":"yếu tố MỚI của hướng này","text":"' + (el.always ? '100–180 từ: nêu cảnh, địa điểm, diễn biến chính và hệ quả' : '40–90 từ') + ', nối trực tiếp điểm kết chương"}]}',
     'NHÓM: PLOT = đẩy cốt truyện/thread; TENSION = áp lực, xung đột, đe dọa, công việc, thời hạn; SPICE = khai thác yếu tố 18+. Mỗi hướng nên nêu địa điểm dự kiến; nếu các chương gần đây chỉ ở một loại nơi thì ít nhất MỘT hướng diễn ra NGOÀI môi trường đó. Có thể kết hợp (vd ["SPICE","PLOT"]).',
-    'QUY TẮC: dùng nhân vật/thread hiện có, không tạo nhân vật quan trọng mới, không mâu thuẫn canon, không nhảy bước tâm lý; mỗi hướng khác nhau rõ rệt; text bám sát điểm kết chương dưới đây.',
+    el.always
+      ? 'QUY TẮC: ưu tiên nhân vật/thread hiện có (được gợi ý tối đa 1 nhân vật phụ mới nếu cần, ghi tên và vai trò), không mâu thuẫn canon; mỗi hướng khác nhau rõ rệt; text bám sát điểm kết chương dưới đây. PLOT/TENSION phải SẮC và có giá phải trả: trả thù, phản đòn, thủ đoạn, bẫy, kẻ địch mạnh lên, mất mát hoặc lộ điểm yếu; không viết hướng an toàn, nhạt, kết thúc êm.'
+      : 'QUY TẮC: dùng nhân vật/thread hiện có, không tạo nhân vật quan trọng mới, không mâu thuẫn canon, không nhảy bước tâm lý; mỗi hướng khác nhau rõ rệt; text bám sát điểm kết chương dưới đây.',
     o.endingTail ? 'ĐIỂM KẾT CHƯƠNG (nguồn chuẩn):\n' + String(o.endingTail).slice(-1800) : '', o.summary ? 'TÓM TẮT CHƯƠNG:\n' + String(o.summary).slice(0, 1400) : '', o.status ? 'TÌNH TRẠNG HIỆN TẠI (rút gọn):\n' + String(o.status).slice(0, 1200) : '',
     o.threads ? 'THREAD/FORESHADOWING ĐANG MỞ:\n' + String(o.threads).slice(0, 700) : ''
   ];
   if (spice) {
-    lines.push('ĐIỀU KIỆN SPICE ĐÃ ĐỦ (do hệ thống xác định) — nhân vật được phép: ' + el.eligible.map(x => x.name + ' (giai đoạn ' + x.stage + ': ' + (HINT_STAGE_LABEL[x.stage] || '') + ')').join('; ') + '.',
-      'BẮT BUỘC: (a) có ÍT NHẤT 1 hướng thuộc SPICE, và KHÔNG được chỉ toàn PLOT/TENSION; (b) ưu tiên ÍT NHẤT 1 hướng KẾT HỢP SPICE với PLOT hoặc TENSION (vd vừa xử lý áp lực công việc vừa chơi một nhiệm vụ/luật chơi mà nhân vật đã chấp nhận); (c) hướng SPICE phải ghi characters ⊂ danh sách được phép, "level" = giai đoạn muốn khai thác (SỐ, KHÔNG vượt giai đoạn của nhân vật đó; không đẩy nhanh), và "newElement" là yếu tố MỚI (thử thách/địa điểm/luật lệ/mức độ công khai tăng dần)' + (fresh ? '; ưu tiên kiểu chưa dùng: ' + fresh : '') + (used ? '; tránh lặp kiểu đã dùng: ' + used : '') + '; (d) mọi nhân vật trong hướng SPICE đều là người trưởng thành và đồng thuận; lời từ chối/kháng cự của nhân vật được tôn trọng trong mạch truyện, không dùng ép buộc, uy hiếp hay bí mật làm đòn bẩy.');
+    lines.push((el.always ? 'SPICE LUÔN ĐƯỢC PHÉP (công tắc bật, không xét giai đoạn) — nhân vật được phép: ' : 'ĐIỀU KIỆN SPICE ĐÃ ĐỦ (do hệ thống xác định) — nhân vật được phép: ') + el.eligible.map(x => x.name + ' (giai đoạn ' + x.stage + ': ' + (HINT_STAGE_LABEL[x.stage] || '') + ')').join('; ') + '.',
+      'BẮT BUỘC: (a) có ÍT NHẤT 1 hướng thuộc SPICE, và KHÔNG được chỉ toàn PLOT/TENSION; (b) ưu tiên ÍT NHẤT 1 hướng KẾT HỢP SPICE với PLOT hoặc TENSION (vd vừa xử lý áp lực công việc vừa chơi một nhiệm vụ/luật chơi mà nhân vật đã chấp nhận); (c) hướng SPICE phải ghi characters ⊂ danh sách được phép, "level" = ' + (el.always ? 'mức muốn khai thác (SỐ 1–4, 1 nhẹ → 4 nặng nhất, KHÔNG bị giới hạn bởi giai đoạn)' : 'giai đoạn muốn khai thác (SỐ, KHÔNG vượt giai đoạn của nhân vật đó; không đẩy nhanh)') + ', và "newElement" là yếu tố MỚI (thử thách/địa điểm/luật lệ/mức độ công khai tăng dần)' + (fresh ? '; ưu tiên kiểu chưa dùng: ' + fresh : '') + (used ? '; tránh lặp kiểu đã dùng: ' + used : '') + '; (d) mọi nhân vật trong hướng SPICE đều là người trưởng thành và đồng thuận; lời từ chối/kháng cự của nhân vật được tôn trọng trong mạch truyện, không dùng ép buộc, uy hiếp hay bí mật làm đòn bẩy.');
   } else lines.push('ĐIỀU KIỆN SPICE CHƯA ĐỦ (' + (el.reason || 'không rõ') + '): CHỈ dùng nhóm PLOT và TENSION, KHÔNG đề xuất nội dung tình dục. Để level = 0.');
   if (o.retryReason) lines.push('LẦN TRƯỚC BỊ TỪ CHỐI VÌ: ' + String(o.retryReason).slice(0, 400) + ' — hãy sửa đúng các điểm này.');
   return lines.filter(Boolean).join('\n\n');
@@ -6497,12 +6511,12 @@ function validateHintOptions(text, ctx) {
       chars = chars.filter(c => eligMap.has(normalizeName(c)));
       if (!chars.length) return out.issues.push('#' + (i + 1) + ' (SPICE) bị loại: không gắn nhân vật đủ điều kiện');
       const cap = Math.max.apply(null, chars.map(c => eligMap.get(normalizeName(c)).stage));
-      if (level > cap) return out.issues.push('#' + (i + 1) + ' (SPICE) bị loại: level ' + level + ' vượt giai đoạn cho phép (' + cap + ') — không đẩy nhanh');
+      if (!el.always && level > cap) return out.issues.push('#' + (i + 1) + ' (SPICE) bị loại: level ' + level + ' vượt giai đoạn cho phép (' + cap + ') — không đẩy nhanh');
       if (newEl.length < 3) return out.issues.push('#' + (i + 1) + ' (SPICE) bị loại: thiếu yếu tố mới');
     } else if (rosterNames.size) chars = chars.filter(c => rosterNames.has(normalizeName(c)));
     const key = normalizeName(text).slice(0, 80); if (seen.has(key)) return out.issues.push('#' + (i + 1) + ' bị loại: trùng ý'); seen.add(key);
     if (out.options.length >= 6) return out.issues.push('#' + (i + 1) + ' bị loại: vượt 6 hướng');
-    out.options.push({ id: 'ho_' + (i + 1), groups, title, characters: chars.slice(0, 4), level: groups.indexOf('SPICE') >= 0 ? level : 0, newElement: newEl, text, needsReview: scan.needsReview });
+    out.options.push({ id: 'ho_' + (i + 1), groups, title, characters: chars.slice(0, 4), level: groups.indexOf('SPICE') >= 0 ? Math.min(4, level) : 0, newElement: newEl, text, needsReview: scan.needsReview });
   });
   out.spiceCount = out.options.filter(o => o.groups.indexOf('SPICE') >= 0).length;
   out.comboCount = out.options.filter(o => o.groups.indexOf('SPICE') >= 0 && o.groups.some(g => g !== 'SPICE')).length;
@@ -8753,7 +8767,9 @@ function unifiedPostprocessPrompt(job, chapter, n, state, keys, opts) {
   const adult = !!chapter.isNsfw;
   /* V14.9.2: nếu điều kiện SPICE đã đủ (code tính), gợi ý chương sau phải có ÍT NHẤT một yếu tố 18+ hợp giai đoạn, ưu tiên kết hợp với cốt truyện/áp lực. */
   let spiceNote = "";
-  try { const _el = has("nextChapterHint") ? spiceHintEligibility(state, n + 1, state.chapters) : null; if (_el && _el.adult && _el.eligible.length) spiceNote = "ĐIỀU KIỆN 18+ ĐÃ ĐỦ cho: " + _el.eligible.map(x => x.name).join(", ") + ". Gợi ý PHẢI có ít nhất một yếu tố 18+ hợp giai đoạn hiện tại của họ (không đẩy nhanh, không nhảy bước), ưu tiên kết hợp với cốt truyện/áp lực công việc; mọi người trong cảnh đều trưởng thành và đồng thuận, lời từ chối được tôn trọng."; } catch (_) {}
+  try { const _el = has("nextChapterHint") ? spiceHintEligibility(state, n + 1, state.chapters) : null; if (_el && _el.adult && _el.eligible.length) spiceNote = _el.always
+      ? "18+ LUÔN ĐƯỢC PHÉP (không xét giai đoạn) cho: " + _el.eligible.map(x => x.name).join(", ") + ". Gợi ý PHẢI có ít nhất một yếu tố 18+ cụ thể (cảnh, địa điểm, diễn biến), ưu tiên kết hợp với cốt truyện/áp lực/trả giá; mọi người trong cảnh đều trưởng thành và đồng thuận, lời từ chối được tôn trọng."
+      : "ĐIỀU KIỆN 18+ ĐÃ ĐỦ cho: " + _el.eligible.map(x => x.name).join(", ") + ". Gợi ý PHẢI có ít nhất một yếu tố 18+ hợp giai đoạn hiện tại của họ (không đẩy nhanh, không nhảy bước), ưu tiên kết hợp với cốt truyện/áp lực công việc; mọi người trong cảnh đều trưởng thành và đồng thuận, lời từ chối được tôn trọng."; } catch (_) {}
   return [
     `HẬU KỲ TỔNG HỢP CHO CHƯƠNG ${n}: thực hiện TẤT CẢ tác vụ dưới đây trong MỘT phản hồi JSON.`,
     "Bạn chỉ trích xuất/đồng bộ dữ liệu. Không viết lại chương, không suy diễn, không tạo canon mới nếu không có bằng chứng.",
@@ -8766,7 +8782,7 @@ function unifiedPostprocessPrompt(job, chapter, n, state, keys, opts) {
     "LONG-TERM MEMORY: events = 3–6 sự kiện chính của CHƯƠNG NÀY (mỗi cái một câu: ai làm gì, hậu quả; gồm cả cảnh nóng/quan hệ/tu luyện), bỏ cái đã có trong recentTimeline; foreshadowing = điểm gieo/chi tiết bí ẩn/lời hứa/vật dở dang có thể quay lại sau, hoặc đổi trạng thái điểm đã có (seeded → developing → paid_off); knowledge = điều từng nhân vật vừa BIẾT/NGHI NGỜ thêm trong chương này (ai biết gì, từ đâu). Mỗi mục kèm evidence là một câu trích NGUYÊN VĂN trong chương (không cần giống từng chữ với mục tóm tắt). Không lặp lại mục hiện có. Giữ thông tin ai biết điều gì, không gán kiến thức cho nhân vật không biết.",
     "CONTINUITY: rà mâu thuẫn cụ thể với hồ sơ nhân vật, Current Status, world rules, tri thức đã biết và đoạn cuối chương trước. Chỉ cảnh báo mâu thuẫn thực sự; không báo chỉ vì thiếu thông tin. Mỗi cảnh báo phải có evidence trích từ chương hiện tại và canonReference nêu quy tắc/dữ kiện đối chiếu. Nếu không có, trả mảng []. Không tự sửa canon ở bước này.",
     "SUMMARY: tiếng Việt, mở đầu bằng **Tóm tắt chương:**, 250–400 từ, theo đúng thứ tự, giữ sự kiện/nhân vật thật, không bổ sung. " + (adult ? "Với cảnh trưởng thành, tóm tắt trung lập nhưng không bỏ qua sự kiện/quyết định/hệ quả quan trọng." : ""),
-    "NEXT HINT: tiếng Việt, khoảng 150–260 từ, tiếp nối trực tiếp điểm kết; 1–3 sự kiện chính; dùng nhân vật/thread hiện có, không mở tuyến lớn mới, không tự thêm nhân vật quan trọng. Nêu điểm kết chương rõ ràng và mốc thời gian mở đầu gợi ý (nếu sự kiện đã khép trọn thì cho phép nhảy thời gian: hôm sau/vài ngày sau)." + (spiceNote ? " " + spiceNote : ""),
+    "NEXT HINT: tiếng Việt, khoảng 150–260 từ, tiếp nối trực tiếp điểm kết; 1–3 sự kiện chính; dùng nhân vật/thread hiện có" + (plotDensityLevel(state.plotDensity) === "tight" ? ", không mở tuyến lớn mới, không tự thêm nhân vật quan trọng." : ", được gợi ý tối đa 1 nhân vật phụ mới hoặc 1 mầm tuyến phụ gắn vào mục tiêu chính; không đổi Canon.") + " Nêu điểm kết chương rõ ràng và mốc thời gian mở đầu gợi ý (nếu sự kiện đã khép trọn thì cho phép nhảy thời gian: hôm sau/vài ngày sau)." + (spiceNote ? " " + spiceNote : ""),
     "Không trả markdown fence. Toàn bộ phản hồi phải là MỘT JSON object hợp lệ. Không dùng dấu nháy kép trong nội dung chuỗi trừ escaping JSON đúng chuẩn.",
     "NHÂN VẬT ĐÃ CÓ TRONG CHƯƠNG (nguồn sự thật):\n" + JSON.stringify(characters),
     "TÊN CÁC NHÂN VẬT ĐÃ CÓ KHÁC (không xuất hiện ở chương này; nếu gặp lại hãy dùng đúng tên này, không tạo trùng):\n" + otherNames.join(", "),

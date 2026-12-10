@@ -7,7 +7,7 @@ const C = sb.__c, J = x => JSON.parse(JSON.stringify(x));
 let pass = 0, fail = 0; const t = async (n, f) => { try { await f(); pass++; console.log('  ok  ' + n); } catch (e) { fail++; console.log('  FAIL ' + n + '\n      ' + (e && e.message)); } };
 const HOT = 'Lan và Hùng làm tình trong phòng làm việc ngoài giờ. ';
 const mkState = (over) => Object.assign({
-  mature: true, mainCharProfile: { name: 'Hùng', gender: 'nam', age: '30' },
+  mature: true, spiceAlways: false, mainCharProfile: { name: 'Hùng', gender: 'nam', age: '30' },
   characters: [{ name: 'Lan', gender: 'nữ', age: '26', tier: 'major', firstAppearance: 1 }, { name: 'Mai', gender: 'nữ', age: '24', tier: 'major', firstAppearance: 1 }, { name: 'Tuấn', gender: 'nam', age: '30', tier: 'major', firstAppearance: 1 }, { name: 'Bé Na', gender: 'nữ', age: '16', tier: 'major', firstAppearance: 1 }],
   chapters: [{ text: 'Chương một. ' + HOT }, { text: 'Chương hai. Lan làm việc bình thường. Mai chỉ họp ở phòng bên, Tuấn và Na đi ngang qua.' }]
 }, over || {});
@@ -116,7 +116,7 @@ const OK_OPTS = [
     const { j } = await runPP('w4', scriptFor({ hint: undefined }), { nextChapterHint: 'NGƯỜI DÙNG TỰ GÕ', nextHintOptionsEnabled: false }, { briefUsed: { hint: 'bản đã dùng trước đó' } });
     assert.strictEqual(j.storyState.nextChapterHint, 'NGƯỜI DÙNG TỰ GÕ');
   });
-  const eligState = () => ({ mature: true, mainCharProfile: { name: 'Hùng', gender: 'nam', age: '30' }, characters: mkChars(), nextChapterHint: 'x' });
+  const eligState = () => ({ mature: true, spiceAlways: false, mainCharProfile: { name: 'Hùng', gender: 'nam', age: '30' }, characters: mkChars(), nextChapterHint: 'x' });
   const good = JSON.stringify({ options: OK_OPTS });
   await t('W5 Đủ điều kiện SPICE: lưu danh sách nhóm vào state, có SPICE + kết hợp; hậu kỳ DONE', async () => {
     const { j, h } = await runPP('w5', scriptFor({ hint: 'Gợi ý mới nối tiếp điểm kết chương, có yếu tố hợp giai đoạn.', options: () => good }), eligState(), { briefUsed: { hint: 'x' } });

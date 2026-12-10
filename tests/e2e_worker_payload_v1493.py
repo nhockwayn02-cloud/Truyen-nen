@@ -27,7 +27,7 @@ with sync_playwright() as p:
     page.route("**/.netlify/functions/**", job)
     page.goto(f"http://127.0.0.1:{port}/index.html"); page.wait_for_timeout(900)
     r = page.evaluate("""async()=>{const s=__xta.state; s.apiKey='sk-test'; s.apiEndpoint='https://openrouter.ai/api/v1/chat/completions'; s.model='m';
-      s.postMaxTokens=7777; s.nextHintOptionsEnabled=false; s.plotDensity='dense'; s.hotSceneLength='xlong';
+      s.postMaxTokens=7777; s.nextHintOptionsEnabled=false; s.plotDensity='dense'; s.hotSceneLength='xlong'; s.spiceAlways=false;
       const ch={id:'c1',number:1,title:'C1',text:'Nội dung. '.repeat(200),wordCount:400,summary:'t',status:'DRAFT'}; s.chapters=[ch];
       try{ await __xta.startBackgroundPostProcess(ch,1,ch.text,null); return 'ok'; }catch(e){ return 'ERR '+e.message; } }""")
     body = cap["body"] or ""
@@ -35,6 +35,7 @@ with sync_playwright() as p:
     check("2. postMaxTokens=7777 có trong payload", '"postMaxTokens":7777' in body.replace(" ", ""))
     check("3. nextHintOptionsEnabled=false có trong payload", '"nextHintOptionsEnabled":false' in body.replace(" ", ""))
     check("3b. V14.9.4: plotDensity=dense và hotSceneLength=xlong có trong payload", '"plotDensity":"dense"' in body.replace(" ", "") and '"hotSceneLength":"xlong"' in body.replace(" ", ""))
+    check("3c. V14.9.5: spiceAlways=false có trong payload", '"spiceAlways":false' in body.replace(" ", ""))
     check("4. Không lộ API key giả trong log lỗi trang", not any("sk-test" in e for e in errs))
     try: b.close()
     except Exception: pass

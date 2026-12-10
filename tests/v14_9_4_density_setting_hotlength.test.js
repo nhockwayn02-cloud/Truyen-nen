@@ -94,8 +94,8 @@ const work = 'Cô vào văn phòng, đi thang máy lên tầng 12, vào phòng h
   console.log('Đường truyền client ↔ worker');
   await t('20 Hai cài đặt mới có trong GLOBAL_KEYS, danh sách re-add (2 nơi) và lời gọi kế hoạch của cả client lẫn worker', () => {
     const cl = read('app/client.js'), wk = read('netlify/functions/write-chapter-background.js');
-    assert.ok(/const GLOBAL_KEYS = \["plotDensity","hotSceneLength"/.test(cl));
-    assert.strictEqual((cl.match(/"nextHintOptionsEnabled","plotDensity","hotSceneLength"\]\.forEach/g) || []).length, 2);
+    assert.ok(/const GLOBAL_KEYS = \["(?:spiceAlways",")?plotDensity","hotSceneLength"/.test(cl));
+    assert.strictEqual((cl.match(/"nextHintOptionsEnabled","plotDensity","hotSceneLength"(?:,"spiceAlways")?\]\.forEach/g) || []).length, 2);
     assert.ok(/plotDensity: state\.plotDensity, settingBlock: settingVarietyBlock\(state, \{\}\)/.test(cl) && /plotDensity: state\.plotDensity, settingBlock: settingVarietyBlock\(state, \{\}\)/.test(wk));
     assert.ok(/function settingVarietyBlock/.test(cl) && /function settingVarietyBlock/.test(wk) && /function hotLengthFactors/.test(wk));
   });
