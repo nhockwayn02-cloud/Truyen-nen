@@ -2,7 +2,14 @@
 // Sửa Ở ĐÂY rồi chạy:  node scripts/sync-shared.js   (kiểm tra:  node tests/sync-check.js)
 // Chỉ dùng cú pháp ES2020, không import/require, không phụ thuộc biến ngoài (trừ `state` tuỳ chọn trong chapterWordLimits).
 
-function countWords(text) { return (text || "").trim().split(/\s+/).filter(Boolean).length; }
+function countWords(text) { return (text || "").trim().split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length; }   // V14.9.8: bỏ token chỉ gồm dấu câu/gạch thoại ("—", "…")
+
+/* V14.9.10 (H-3): CHỈ cảnh báo (không cắt) khi prompt rất dài, vì app không có giới hạn tổng độ dài prompt. */
+const PROMPT_WARN_TOKENS = 100000;
+function promptSizeWarning(text) {
+  const t = Math.ceil(String(text || '').length / 3.2);
+  return t > PROMPT_WARN_TOKENS ? 'Prompt rất dài (~' + Math.round(t / 1000) + 'k token) — có thể vượt giới hạn ngữ cảnh của model; nếu API báo lỗi 400, hãy giảm Component/bộ nhớ.' : '';
+}
 
 function normalizeName(s) {
   return (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
@@ -110,6 +117,7 @@ function decideChapterCompletion(info) {
   if (wp.belowMin) reasons.push("thiếu từ: " + words + "/" + wp.min + (policy.requireTarget ? " (chế độ bắt buộc đạt mục tiêu)" : ""));
   if (wp.aboveHard) reasons.push("vượt giới hạn cứng: " + words + "/" + wp.hardMax + " từ");
   const planned = Number(stats.plannedScenes) || 0, written = Number(stats.scenes) || 0;
+  if (stats.sceneCapApplied) reasons.push("kế hoạch bị cắt theo giới hạn ngân sách: " + stats.sceneCapApplied.allowed + "/" + stats.sceneCapApplied.planned + " scene");   // V14.10.0
   if (planned && written && written < planned) reasons.push("thiếu scene: " + written + "/" + planned);
   const miss = Array.isArray(stats.outlineMissing) ? stats.outlineMissing : [];
   if (miss.length) reasons.push("thiếu " + miss.length + " sự kiện Outline");
@@ -1461,6 +1469,7 @@ function buildAdaptiveSceneTopUpPrompt(o) {
     p.endingAnchor ? 'ĐIỂM KẾT DỰ KIẾN: ' + String(p.endingAnchor).replace(/\s+/g, ' ').slice(0, 400) : '',
     p.previousTail ? 'ĐUÔI HIỆN TẠI — nối ngay từ đây, không lặp:\n' + compactSceneTail(p.previousTail, 2400) : '',
     p.stateDelta ? 'STATE DELTA:\n' + JSON.stringify(compactSceneStateDelta(p.stateDelta)) : '',
+    p.scene ? componentsBlockForScene(p, p.scene, 'continue') : '',   // V14.9.9 (C-1)
     p.style ? 'STYLE LOCK: ' + String(p.style).replace(/\s+/g, ' ').slice(0, 2800) : '',
     'Giữ đúng canon, nhân vật, địa điểm, thời gian và ngôi kể. Không thêm nhân vật quan trọng, arc mới hoặc biến cố lớn ngoài kế hoạch.'
   ].filter(Boolean).join('\n\n');
@@ -2479,6 +2488,7 @@ function buildSceneContinuationPrompt(o) {
     NAMING_RULE,
     truncNote,
     hot ? HOT_SCENE_COMPLETION_RULE : '',
+    componentsBlockForScene(o, sc, 'continue'),   // V14.9.9 (C-1): Component cũng áp dụng khi viết tiếp (chỉ khi caller truyền state)
     sc.handoff ? 'Chỉ khi mọi sự kiện bắt buộc đã xong mới khép scene theo handoff: ' + clip(sc.handoff, 240) : '',
     'QUY TẮC: không lặp lại đoạn đã có; không thêm nhân vật/tuyến/địa điểm mới; không tóm tắt; không kết chương; không viết gì SAU đoạn kết scene; không ghi chú, không nói với người đọc; tiếng Việt có dấu, đoạn 2–4 câu.',
     'HIỆN CÓ (' + (Number(o.currentWords) || 0) + ' từ), ĐOẠN CUỐI:\n' + String(o.text || '').slice(-2200), 'PHẦN VIẾT TIẾP (chỉ văn xuôi):'].filter(Boolean).join('\n\n');
@@ -2487,6 +2497,7 @@ function buildHotFinishPrompt(o) {
   const tail = String(o.text || '').slice(-2200), cast = Array.isArray(o.scene && o.scene.characters) ? o.scene.characters.join(', ') : '';
   return ['CẢNH NÓNG ĐANG DỞ — chỉ viết PHẦN TIẾP THEO (300–600 từ) nối NGAY sau câu cuối của đoạn dưới, cùng địa điểm, cùng thời điểm, cùng nhịp và mức chi tiết giác quan.',
     cast ? 'Nhân vật tại cảnh: ' + cast + '.' : '', HOT_SCENE_COMPLETION_RULE,
+    componentsBlockForScene(o, o.scene, 'continue'),   // V14.9.9 (C-1)
     'Hành vi đang dở phải đi tiếp tới cao trào và dư âm. Kết ở dư âm (hơi thở, run rẩy, im lặng…), KHÔNG kết chương, KHÔNG kể scene sau, KHÔNG lặp lại đoạn đã có, tiếng Việt có dấu, câu độ dài vừa phải, không ghi chú ngoài văn xuôi.',
     'ĐOẠN CUỐI HIỆN CÓ:\n' + tail, 'PHẦN TIẾP THEO (chỉ văn xuôi):'].filter(Boolean).join('\n\n');
 }
@@ -2662,6 +2673,114 @@ function unfinishedHotSceneNote(prevEnding) {
 function textHasNsfwKeyword(text) {
   if (!text) return false;
   return _NSFW_RE.test(String(text).normalize("NFC"));
+}
+
+/* V14.10.0 (P0-5): BẢO VỆ DỮ LIỆU TRUYỆN — hàm thuần, dùng chung client/worker/test.
+   validateStoryImport: kiểm tra schema file nhập TRƯỚC khi ghi (không sửa dữ liệu, chỉ báo lỗi/cảnh báo).
+   snapshotReason: khi nào phải chụp bản lưu trước khi ghi đè (chương giảm, rỗng hóa, nâng schema) để có thể hoàn tác.
+   migrateWithBackup: chạy migration trên BẢN SAO; trả về backup nguyên vẹn để rollback; migration ném lỗi ⇒ dữ liệu gốc không đổi. */
+const STORY_SCHEMA_MAX = 13;
+function validateStoryImport(obj) {
+  const fatal = [], warnings = [], stats = { chapters: 0, chaptersWithText: 0 };
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return { ok: false, fatal: ["Tệp không phải đối tượng truyện."], warnings, stats };
+  const flat = Array.isArray(obj.chapters) ? obj.chapters : (obj.ChapterData && Array.isArray(obj.ChapterData.chapters) ? obj.ChapterData.chapters : null);
+  if (obj.chapters !== undefined && !Array.isArray(obj.chapters) && !(obj.ChapterData && Array.isArray(obj.ChapterData.chapters))) fatal.push("Trường chapters phải là mảng.");
+  if (!flat && !(obj.StoryMetaData || obj.ChapterData)) warnings.push("Không có trường chapters — sẽ nhập thành truyện chưa có chương.");
+  (flat || []).forEach((c, i) => {
+    stats.chapters++;
+    if (!c || typeof c !== "object") { fatal.push("Chương #" + (i + 1) + " không phải đối tượng."); return; }
+    if (c.text !== undefined && typeof c.text !== "string") fatal.push("Chương #" + (i + 1) + ": text không phải chuỗi.");
+    else if (typeof c.text === "string" && c.text.trim()) stats.chaptersWithText++;
+    else warnings.push("Chương #" + (i + 1) + " không có nội dung.");
+  });
+  for (const k of ["characters", "arcs", "threads", "locations", "items", "timeline", "foreshadowing", "knowledgeLedger"]) if (obj[k] !== undefined && obj[k] !== null && !Array.isArray(obj[k])) fatal.push("Trường " + k + " phải là mảng.");
+  const sv = Number(obj.schemaVersion); if (Number.isFinite(sv) && sv > STORY_SCHEMA_MAX) warnings.push("Tệp có schemaVersion " + sv + " mới hơn ứng dụng (" + STORY_SCHEMA_MAX + ") — có thể thiếu/mất trường lạ khi nhập.");
+  if (stats.chapters > 0 && stats.chaptersWithText === 0) warnings.push("Mọi chương đều rỗng — kiểm tra lại tệp trước khi dùng.");
+  return { ok: fatal.length === 0, fatal, warnings, stats };
+}
+function snapshotReason(prev, next) {
+  const n = (s) => (s && Array.isArray(s.chapters)) ? s.chapters.length : 0, w = (s) => ((s && s.chapters) || []).reduce((a, c) => a + (c && typeof c.text === "string" ? c.text.length : 0), 0);
+  if (!prev || n(prev) === 0) return "";
+  if (n(next) === 0) return "rỗng hóa danh sách chương";
+  if (n(next) < n(prev)) return "số chương giảm " + n(prev) + "→" + n(next);
+  if (w(next) < w(prev) * 0.5) return "tổng nội dung giảm quá nửa";
+  if (Number(next && next.schemaVersion) > Number(prev && prev.schemaVersion)) return "nâng schema " + prev.schemaVersion + "→" + next.schemaVersion;
+  return "";
+}
+function migrateWithBackup(data, migrateFn) {
+  const backup = JSON.parse(JSON.stringify(data == null ? null : data)); let result = null, error = "";
+  try { result = migrateFn(JSON.parse(JSON.stringify(data))); } catch (e) { error = String((e && e.message) || e); }
+  const lost = result && Array.isArray(data && data.chapters) && (!Array.isArray(result.chapters) || result.chapters.length < data.chapters.length);
+  if (error || !result || lost) return { ok: false, data: backup, backup, error: error || (lost ? "migration làm mất chương — hủy, giữ nguyên dữ liệu gốc" : "migration không trả dữ liệu") };
+  return { ok: true, data: result, backup, error: "" };
+}
+
+/* V14.10.0 (P2-2): truy ngược Memory về chương nguồn + kiểm tra thứ tự thời gian của timeline. Hàm thuần, không sửa dữ liệu. */
+/* V14.10.0 (P2-2): nguồn gốc của mỗi mục Memory — chương nguồn + câu trích NGUYÊN VĂN đã đối chiếu với văn bản; certainty="confirmed" (mục chỉ suy luận/không có trích dẫn khớp đã bị loại từ trước nên không vào sổ). */
+function memorySource(chapter, evidence) { return { chapter: Number(chapter) || 0, evidence: String(evidence || "").replace(/\s+/g, " ").trim().slice(0, 200), certainty: "confirmed", verifiedBy: "literal-quote" }; }
+function traceMemoryItem(st, id) {
+  for (const [kind, arr] of [["timeline", st && st.timeline], ["foreshadowing", st && st.foreshadowing], ["knowledge", st && st.knowledgeLedger]]) {
+    const it = (arr || []).find(x => x && x.id === id); if (!it) continue;
+    const src = it.source || null, ch = src ? src.chapter : (it.chapter != null ? it.chapter : (it.plantedChapter != null ? it.plantedChapter : it.firstChapter));
+    return { kind, id, chapter: ch == null ? null : Number(ch), evidence: src ? src.evidence : "", certainty: src ? src.certainty : "legacy-unverified", history: it.history || [] };
+  }
+  return null;
+}
+function checkTimelineOrder(timeline) {
+  const issues = []; let maxCh = -Infinity, maxId = "";
+  (timeline || []).forEach((e, i) => { const ch = Number(e && e.chapter); if (!Number.isFinite(ch)) { issues.push({ index: i, id: e && e.id, issue: "thiếu số chương" }); return; } if (ch < maxCh) issues.push({ index: i, id: e.id, issue: "sự kiện chương " + ch + " xuất hiện sau sự kiện chương " + maxCh + " (" + maxId + ") — sai thứ tự" }); else { maxCh = ch; maxId = e.id; } });
+  return issues;
+}
+
+/* V14.10.0 (P2-4): trạng thái job/chương hiển thị cho người dùng — KHÔNG có một nhãn COMPLETE chung. Hàm thuần. */
+function lifecycleSummary(job) {
+  const j = job || {}, ch = j.resultChapter || {}, g = j.budgetReport || null;
+  const phase = String(j.phase || (j.status === "failed" ? "FAILED" : j.status === "running" ? "RUNNING" : "")).toUpperCase(), cs = String(ch.lifecycle || j.chapterState || "").toUpperCase();
+  let label, tone, reason = "";
+  if (phase === "RUNNING" || j.status === "running" || j.status === "pending") { label = "Đang viết"; tone = "info"; }
+  else if (j.draftOnly || cs === "DRAFT_READY" || phase === "DRAFT_READY") { label = "Đã có bản nháp (chưa hoàn thành chương — Quality Gate/hậu kỳ/Canon chạy sau khi bạn duyệt)"; tone = "ok"; }
+  else if (phase === "PAUSED") { label = "Đang tạm dừng — có thể Resume"; tone = "warn"; reason = j.pausedReason === "BUDGET" ? "hết ngân sách nội bộ" : String(j.error || "tạm dừng"); }
+  else if (phase === "FAILED" || j.status === "failed") { label = "Đã thất bại"; tone = "bad"; reason = String(j.error || ""); }
+  else if (j.completionVerified === true && (cs === "COMPLETE" || phase === "COMPLETED")) { label = "Đã hoàn thành chương (đã xác minh Gate + hậu kỳ + Canon)"; tone = "ok"; }
+  else { label = "Chưa đủ điều kiện hoàn thành chương"; tone = "warn"; reason = j.qualityGateFailed ? "chưa vượt Quality Gate" : ((ch.completion && ch.completion.reasons) || []).slice(0, 2).join("; ") || String(j.error || "thiếu bước bắt buộc"); }
+  const parts = [label + (reason ? " — " + reason : "")];
+  if (ch.modelUsed) parts.push("model: " + ch.modelUsed);
+  if (g) { parts.push(g.requests + " request"); const ti = g.actualInputTokens != null ? g.actualInputTokens : g.settledInputTokens, to = g.actualOutputTokens != null ? g.actualOutputTokens : g.settledOutputTokens; parts.push("token " + ti + "/" + to + (g.actualInputTokens != null ? " (thực)" : " (ước tính)"));
+    if (g.actualUsd != null) parts.push("chi phí thực ≈$" + g.actualUsd); else if (g.usdCommittedConservative != null) parts.push("chi phí ước tính ≈$" + g.usdCommittedConservative); if (g.locked) parts.push("ngân sách đã khóa"); }
+  const resumable = !!j.resumeCheckpoint; if (resumable) parts.push("có checkpoint để Resume");
+  if (j.resumeRejected) parts.push("checkpoint bị từ chối: " + ((j.resumeRejected.reasons || [])[0] || ""));
+  return { label, tone, reason, resumable, text: parts.join(" · ") };
+}
+/* V14.10.0 (P1-5): MỘT quy tắc định tuyến model cho client VÀ worker (trước đây hai bản chép riêng).
+   - Từ khóa MẠNH (đích danh cảnh 18+) tự nó đủ để chuyển sang model 18+ ở chế độ AUTO.
+   - Từ khóa NHẬP NHẰNG (nghĩa thường/bóng: "cao trào" của cốt truyện, "bị đâm" = bị dao đâm, "kích thích", "liếm vết thương"…)
+     chỉ tính khi đi kèm ngữ cảnh thân mật; một mình chúng KHÔNG làm cảnh thành cảnh 18+.
+   - Không thay đổi danh sách NSFW_KEYWORDS gốc (các chỗ khác vẫn dùng textHasNsfwKeyword). */
+const _NSFW_WEAK = new Set(["bú", "mút", "kích thích", "liếm", "háng", "vú", "oral", "cao trào", "nóng hơn", "tăng nhiệt", "ham muốn", "dục vọng", "rên rỉ", "rên la", "không mặc", "bị đâm", "đâm sầm", "đâm sâu", "đâm chậm", "cởi áo", "cởi quần", "cởi đồ", "sờ soạng", "nắn bóp", "bóp mông", "ngực trần", "hôn cổ", "âu yếm", "vuốt ve", "ve vuốt", "mơn trớn", "ngón tay và miệng", "quan hệ ngay", "quan hệ đứng", "quan hệ trên", "đoạt mất", "đụ"]);
+const _NSFW_INTIMATE_CTX = /(?<![\p{L}\p{N}])(?:giường|chăn|gối|đôi môi|môi (?:chạm|áp)|thở dốc|hơi thở (?:nóng|gấp)|da thịt|trần|khỏa thân|ôm (?:chặt|siết)|siết (?:chặt )?eo|run rẩy|rạo rực|nóng bỏng|đam mê|quấn lấy|hôn|người yêu|vợ chồng|đêm (?:tân hôn|nay)|tình (?:ái|dục)|ân ái|khoái)(?![\p{L}\p{N}])/iu;
+function classifyHeat(text) {
+  const t = String(text || "").normalize("NFC"), out = { hot: false, strong: [], weak: [], context: false };
+  if (!t) return out;
+  const re = new RegExp(_NSFW_RE.source, "giu"); let m, guard = 0;
+  while ((m = re.exec(t)) && guard++ < 400) { const k = m[0].toLowerCase(); (_NSFW_WEAK.has(k) ? out.weak : out.strong).push(k); }
+  out.context = _NSFW_INTIMATE_CTX.test(t);
+  out.hot = out.strong.length > 0 || (out.weak.length > 0 && out.context);
+  return out;
+}
+function decideSceneRoute(scene, o, tail, cfg) {
+  const st = (cfg && cfg.state) || {}, nsfwModel = String((cfg && cfg.nsfwModel) || st.modelNsfw || "").trim();
+  const base = { model: o.model, nsfw: !!o.usingNsfw, reason: o.usingNsfw ? "chương đã ở model 18+" : "model chính" };
+  if (base.nsfw) return base;
+  const mode = String(st.nsfwMode || "auto").toLowerCase();
+  if (!st.mature) return Object.assign(base, { reason: "chưa bật Mature" });
+  if (normalizeChapterMatureFocus(st.chapterMatureFocus) === "none") return Object.assign(base, { reason: "mức 18+ của chương = none" });
+  if (mode === "never") return Object.assign(base, { reason: "chế độ NEVER" });
+  if (!nsfwModel) return Object.assign(base, { reason: "chưa cấu hình model 18+ — dùng model chính", missingNsfwModel: mode === "always" || mode === "mature_only" || undefined });
+  if (mode === "always" || mode === "mature_only") return { model: nsfwModel, nsfw: true, reason: "chế độ " + mode.toUpperCase() };
+  const sc = scene || {};
+  const text = [sc.purpose, (sc.beats || []).join(" "), sc.mustChange, sc.handoff, String(tail || "").slice(-800)].join("\n");
+  const h = classifyHeat(text);
+  return h.hot ? { model: nsfwModel, nsfw: true, reason: "AUTO: " + (h.strong[0] || h.weak[0]) + (h.strong.length ? "" : " + ngữ cảnh thân mật") } : Object.assign(base, { reason: "AUTO: không đủ tín hiệu 18+" + (h.weak.length ? " (từ nhập nhằng: " + h.weak[0] + ")" : "") });
 }
 
 // V14.1: ưu tiên số đứng ngay trước "tuổi" ("17 tuổi, đã tu luyện 300 năm" -> 17), nếu không có thì lấy số đầu tiên như cũ.
@@ -5049,6 +5168,8 @@ async function runAdaptiveChapterPipeline(o, deps) {
     if (addedCast.length) chapterContract = Object.assign({}, chapterContract, { allowedCharacters: (chapterContract.allowedCharacters || []).concat(addedCast), canonicalCharacters: (chapterContract.canonicalCharacters || []).concat(addedCast) });
   }
 
+  /* V14.10.0 (P0-3): --max-scenes có hiệu lực THỰC TẾ tại nơi chạy Scene: cắt đồ thị scene; chương bị cắt KHÔNG bao giờ COMPLETE (xem decideChapterCompletion). */
+  let _sceneCap = null; { const _mx = Number(deps && deps.maxScenes); if (Number.isFinite(_mx) && _mx >= 0 && graph.scenes.length > _mx) { _sceneCap = { planned: graph.scenes.length, allowed: Math.floor(_mx) }; graph.scenes = graph.scenes.slice(0, Math.floor(_mx)); } }
   const graphSnapshot = JSON.parse(JSON.stringify(graph));   // V14.8.3: kế hoạch gốc (trước rebalance) để lưu checkpoint
   // Rebalance ngân sách mềm về khoảng 5.000 từ, không áp vai trò cố định cho scene.
   const rawSum = graph.scenes.reduce((n, x) => n + Math.max(1, Number(x.targetWords) || 1), 0);
@@ -5111,7 +5232,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
     /* V14.3.8: model viết scene ngắn hơn ngân sách (thường chỉ 75–90%) nên chương luôn phải bù từ SAU câu kết. Nâng mục tiêu trong PROMPT theo tỉ lệ đạt được của các scene trước (tối đa x1,35); kiểm tra vẫn dùng mục tiêu gốc. */
     const _boost = (deps.sceneTargetBoost !== false && ratioN) ? Math.min(1.35, Math.max(1, 1 / Math.max(0.6, ratioSum / ratioN))) : 1;
     const pScene = _boost > 1.05 ? Object.assign({}, scene, { targetWords: Math.round(scene.targetWords * _boost) }) : scene;
-    const sceneT0 = Date.now(), sceneMetric = { sceneId: scene.id, outlineItems: Array.isArray(scene.outlineItems) ? scene.outlineItems.slice() : [], targetWords: Number(scene.targetWords) || 0, attempts: 0, retries: 0, inputChars: 0, outputWords: 0, status: 'running', errors: [], patched: false, aiReviews: 0 };
+    const sceneT0 = Date.now(), sceneMetric = { sceneId: scene.id, model: route.model, nsfw: !!route.nsfw, routeReason: String(route.reason || '').slice(0, 120), outlineItems: Array.isArray(scene.outlineItems) ? scene.outlineItems.slice() : [], targetWords: Number(scene.targetWords) || 0, attempts: 0, retries: 0, inputChars: 0, outputWords: 0, status: 'running', errors: [], patched: false, aiReviews: 0 };
     let correction = '', degenFallback = false, degenSalvaged = false, degenTries = 0, degenKindRunOn = false, maxTr = maxSceneRetries, accepted = null, skipScene = false, lastErrors = [], sceneTries = 0, lastText = '', lastAiOnly = false, bestAiOnly = null, beatChecked = false;
     for (let sa = 0; sa <= maxTr; sa++) {
       if (sa > 0 && timeLeft() < sceneNeedMs(scene)) break;
@@ -5274,7 +5395,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
     /* V14.7.53: cảnh nóng chưa tới cao trào/dư âm → MỘT lượt viết tiếp tại chỗ (không viết lại cả scene) thay vì để scene sau nhảy giờ. */
     if (deps.hotSceneFinish !== false && accepted && (route.nsfw || isHotSceneDef(scene)) && hotActOpen(accepted) && timeLeft() > minSceneMs) {
       try {
-        const fr = await callAI(buildHotFinishPrompt({ text: accepted, scene }), { maxTokens: 4000, temperature: 0.7, modelOverride: route.model, systemPrompt: SCENE_SYSTEM_PROMPT, frequency_penalty: 0.22, presence_penalty: 0.18, streaming: false });
+        const fr = await callAI(buildHotFinishPrompt({ text: accepted, scene, state: st, chapterNumber }), { maxTokens: 4000, temperature: 0.7, modelOverride: route.model, systemPrompt: SCENE_SYSTEM_PROMPT, frequency_penalty: 0.22, presence_penalty: 0.18, streaming: false });
         let add = formatParagraphs(stripForeign(stripSceneLeaks(stripThinkingOutput(String(fr && fr.text || ''))))).trim();
         if (add) add = dropRepeatedParagraphs(accepted, add).trim();
         if (countWords(add) >= 120 && !degenerationCheck(add).bad && !isAssistantNotePara(add.split('\n')[0])) { accepted = accepted + '\n\n' + add; sceneMetric.truncated = !!(fr && fr.finishReason === 'length'); pushSceneWarn(scene.id + ': cảnh nóng đang dở → đã viết tiếp tới cao trào/dư âm (+' + countWords(add) + ' từ)'); sceneMetric.hotFinished = true; }
@@ -5294,7 +5415,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
         contN++; sceneMetric.continuations = (sceneMetric.continuations || 0) + 1;
         const remaining = Math.max(250, Math.min(2200, Math.round(tgt - curW) || 350));
         try {
-          const cr = await callAI(buildSceneContinuationPrompt({ scene, text: accepted, currentWords: curW, remaining, missingBeats: missN.map(n => itemsAll[n - 1]).filter(Boolean), eventsSoFar: sceneStates.map(x => x.handoff).filter(Boolean), prevTail: previousTail, nextScene: graph.scenes[i + 1] || null, truncated: wasTrunc }), { maxTokens: Math.min(6000, Math.ceil(remaining * 2.2) + 300), temperature: 0.6, modelOverride: route.model, systemPrompt: SCENE_SYSTEM_PROMPT, frequency_penalty: 0.25, presence_penalty: 0.18, streaming: false });
+          const cr = await callAI(buildSceneContinuationPrompt({ scene, state: st, chapterNumber, text: accepted, currentWords: curW, remaining, missingBeats: missN.map(n => itemsAll[n - 1]).filter(Boolean), eventsSoFar: sceneStates.map(x => x.handoff).filter(Boolean), prevTail: previousTail, nextScene: graph.scenes[i + 1] || null, truncated: wasTrunc }), { maxTokens: Math.min(6000, Math.ceil(remaining * 2.2) + 300), temperature: 0.6, modelOverride: route.model, systemPrompt: SCENE_SYSTEM_PROMPT, frequency_penalty: 0.25, presence_penalty: 0.18, streaming: false });
           let add = formatParagraphs(stripForeign(stripSceneLeaks(stripThinkingOutput(String(cr && cr.text || ''))))).trim();
           if (add) add = dropRepeatedParagraphs(accepted, add).trim();
           if (add && degenerationCheck(add).bad) { const sv3 = salvageBeforeDegeneration(add); add = countWords(sv3) >= 100 && !degenerationCheck(sv3).bad ? sv3 : ''; }
@@ -5391,7 +5512,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
     if (needBeats) completionAttempts++;
     const needWords = needLen ? Math.min(3200, goal - wc) : Math.min(1200, Math.max(350, limits.maxAccept - wc - 150));
     const topUpPrompt = buildAdaptiveSceneTopUpPrompt({
-      state: st, currentWords: wc, needWords, missingBeats: needBeats ? miss : null, completeOnly: !needLen, chapterGoal: graph.chapterGoal,
+      state: st, chapterNumber, scene: graph.scenes[graph.scenes.length - 1], currentWords: wc, needWords, missingBeats: needBeats ? miss : null, completeOnly: !needLen, chapterGoal: graph.chapterGoal,
       endingAnchor: graph.endingAnchor, previousTail: text.slice(-2400),
       stateDelta: sceneStates.length ? sceneStates[sceneStates.length - 1] : null,
       requiredBeats, doneList: deps.sceneScope === false ? null : sceneScopeOf(graph.scenes, graph.scenes.length).done, allowedCast: chapterContract.allowedCharacters.join(', '),
@@ -5442,7 +5563,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
   const underTarget = wc < limits.minAccept;
   const beatLedgerOut = {}; Object.keys(beatLedger).forEach(k => { beatLedgerOut[k] = { done: !!beatLedger[k].done, sceneId: beatLedger[k].sceneId, evidence: String(beatLedger[k].evidence || '').slice(0, 120) }; });
   const ledgerOut = buildSceneLedger(graph.scenes, sceneTelemetry, pieces, pieceScene, beatLedger);
-  const stats = { beatLedger: beatLedgerOut, beatChecks, beatRepaired, outlineMissing, outlineMap, scenes: pieces.length, plannedScenes: graph.scenes.length, topUpAttempts, dupDropped, sceneRetries, sceneRewritten, sceneWarnings, sceneKept, scenePatched, danglingTrimmed, sceneAiReviews, sceneTelemetry, strippedCast, addedCast, wordsAfterScenes, wordsBeforeClean, words: wc, timedOut, underTarget, truncated: truncatedScenes.length > 0, truncatedScenes, qualityGate: { pass: finalGate.pass, hardFail: finalGate.hardFail, softFail: finalGate.softFail, failedScenes: finalGate.failedScenes, repaired: gateRepaired, checks: finalGate.checks }, resumedScenes: resumeCp ? startIdx : 0, sceneLedger: ledgerOut, sceneLedgerSummary: sceneLedgerSummary(ledgerOut), seconds: Math.round((Date.now() - t0) / 1000) };
+  const stats = { beatLedger: beatLedgerOut, beatChecks, beatRepaired, outlineMissing, outlineMap, scenes: pieces.length, plannedScenes: graph.scenes.length, sceneCapApplied: _sceneCap, topUpAttempts, dupDropped, sceneRetries, sceneRewritten, sceneWarnings, sceneKept, scenePatched, danglingTrimmed, sceneAiReviews, sceneTelemetry, strippedCast, addedCast, wordsAfterScenes, wordsBeforeClean, words: wc, timedOut, underTarget, truncated: truncatedScenes.length > 0, truncatedScenes, qualityGate: { pass: finalGate.pass, hardFail: finalGate.hardFail, softFail: finalGate.softFail, failedScenes: finalGate.failedScenes, repaired: gateRepaired, checks: finalGate.checks }, resumedScenes: resumeCp ? startIdx : 0, sceneLedger: ledgerOut, sceneLedgerSummary: sceneLedgerSummary(ledgerOut), seconds: Math.round((Date.now() - t0) / 1000) };
   return { text, plan: 'V14 CHAPTER CONTRACT\n' + JSON.stringify(promptChapterContract(chapterContract)) + '\nADAPTIVE SCENE GRAPH\n' + JSON.stringify(Object.assign({}, graph, { requiredBeats, topUpAttempts })), underTarget, usedNsfw, timedOut, truncated: truncatedScenes.length > 0, stats };
 }
 
@@ -6126,32 +6247,48 @@ function detectComponentConflicts(items) {
   }
   return out;
 }
+/* V14.10.0 (P2-1): Component không được dùng để ghi đè Canon/Outline/Character Lock/tuổi — chặn ở bước chọn (ngoài việc đã xếp ưu tiên thấp hơn trong tiêu đề khối). */
+const _COMPONENT_OVERRIDE_RE = /(bỏ qua|phớt lờ|mặc kệ|ignore|override|ghi đè|vượt qua|không cần theo|không tuân)\s+(?:mọi\s+|các\s+|toàn bộ\s+|the\s+|all\s+)?(?:canon|outline|dàn ý|đề cương|character lock|khóa nhân vật|world bible|memory|giới hạn an toàn|safety|tuổi|age)/i;
+function componentOverridesProtected(c) { return _COMPONENT_OVERRIDE_RE.test(String((c && c.translatedContent) || '').normalize('NFC')); }
+function componentNearDuplicate(a, b) {
+  const w = (x) => new Set(normalizeName(String((x && x.translatedContent) || '')).split(/\s+/).filter(t => t.length > 2)), A = w(a), B = w(b);
+  if (A.size < 4 || B.size < 4) return normalizeName(a && a.translatedContent) === normalizeName(b && b.translatedContent) && A.size > 0;
+  let inter = 0; A.forEach(t => { if (B.has(t)) inter++; }); return inter / (A.size + B.size - inter) >= 0.8;
+}
 /* Chọn Component cho một scene: chỉ lấy cái dùng được; khớp theo Tags/triggerTags/tên/từ khóa; loại excludeTags; chặn xung đột; sắp theo tầng ưu tiên; giới hạn ngân sách token. Không bao giờ đưa cả thư viện. */
 function selectComponents(lib, ctx, opts) {
-  opts = opts || {}; ctx = ctx || {}; const budget = Math.max(200, Math.floor(Number(opts.budgetTokens) || 1200)), maxTotal = Math.max(1, Math.floor(Number(opts.maxComponents) || 8));
-  const skipped = [], pool = [], manualOff = new Set(opts.excludeIds || []);
+  opts = opts || {}; ctx = ctx || {}; const budget = opts.exactBudget ? Math.max(0, Math.floor(Number(opts.budgetTokens) || 0)) : Math.max(200, Math.floor(Number(opts.budgetTokens) || 1200)), maxTotal = Math.max(1, Math.floor(Number(opts.maxComponents) || 8));
+  const skipped = [], pool = [], manualOff = new Set(opts.excludeIds || []), restOff = new Set(opts.restIds || []), pinnedCap = Math.floor(budget * 0.6);
   const tags = ctx.tags && typeof ctx.tags.has === 'function' ? ctx.tags : new Set((ctx.tags || []).map(x => String(x).toLowerCase())), text = String(ctx.text || '');
   (lib && lib.items || []).forEach(c => {
     if (!c) return;
     if (manualOff.has(c.id)) return skipped.push({ id: c.id, name: c.name, reason: 'người dùng loại thủ công' });
+    if (restOff.has(c.id) && c.pinned !== true && c.alwaysOn !== true) return skipped.push({ id: c.id, name: c.name, reason: 'nghỉ luân phiên (đã dùng ở 2 scene liền trước)' });   // V14.9.11 (CMP-3)
     if (!componentUsable(c)) return skipped.push({ id: c.id, name: c.name, reason: c.enabled ? 'chưa qua kiểm tra bản dịch' : 'đang tắt' });
     if (c.group && ['adult_style', 'sensuality', 'intimacy'].indexOf(c.group) >= 0 && !ctx.adultScene) return skipped.push({ id: c.id, name: c.name, reason: 'Component trưởng thành chỉ dùng cho cảnh trưởng thành' });
     if ((c.excludeTags || []).some(t => tags.has(t) || (t.length >= 3 && text.indexOf(normalizeName(t)) >= 0))) return skipped.push({ id: c.id, name: c.name, reason: 'trúng excludeTags' });
     const trig = (c.triggerTags || []).filter(t => tags.has(t) || (t.length >= 3 && text.indexOf(normalizeName(t)) >= 0)).length;
     const tg = (c.tags || []).filter(t => tags.has(t) || (t.length >= 3 && text.indexOf(normalizeName(t)) >= 0)).length;
     const manual = c.pinned === true || c.alwaysOn === true;
-    if (!manual && !trig && !tg) return skipped.push({ id: c.id, name: c.name, reason: 'không khớp cảnh' });
+    if (componentOverridesProtected(c)) return skipped.push({ id: c.id, name: c.name, reason: 'cố ghi đè Canon/Outline/Character Lock — không bao giờ được chọn' });   // V14.10.0 (P2-1)
+    /* V14.10.0 (P2-1): rule KHÔNG có thẻ nào (tags/triggerTags rỗng) và không ghim/alwaysOn trước đây KHÔNG BAO GIỜ được chọn. Nay coi là quy tắc chung (điểm thấp nhất, vẫn chịu trần ngân sách/số lượng/xung đột). Rule CÓ thẻ mà không khớp vẫn bị bỏ. */
+    const untaggedRule = c.type === 'rule' && !(c.tags || []).length && !(c.triggerTags || []).length;
+    if (!manual && !trig && !tg && !untaggedRule) return skipped.push({ id: c.id, name: c.name, reason: 'không khớp cảnh' });
     pool.push({ c, tier: c.optional ? 8 : (COMPONENT_TIER[c.type] || 8), score: (c.pinned ? 1000 : 0) + (c.alwaysOn ? 500 : 0) + trig * 20 + tg * 8 });
   });
   pool.sort((x, y) => (y.c.pinned === true) - (x.c.pinned === true) || x.tier - y.tier || y.score - x.score || String(x.c.id).localeCompare(String(y.c.id)));
-  const selected = [], perType = {}; let used = 0;
+  const selected = [], perType = {}; let used = 0, pinnedUsed = 0;
   for (const p of pool) {
     const c = p.c, cap = COMPONENT_MAX_PER_TYPE[c.type] || 3, t = componentTokens(c.translatedContent);
     if (selected.length >= maxTotal) { skipped.push({ id: c.id, name: c.name, reason: 'vượt số Component tối đa' }); continue; }
     if ((perType[c.type] || 0) >= cap) { skipped.push({ id: c.id, name: c.name, reason: 'đủ số lượng loại ' + c.type }); continue; }
+    const dup = selected.find(x => x.type === c.type && componentNearDuplicate(x, c));   // chỉ so trong CÙNG loại
+    if (dup) { skipped.push({ id: c.id, name: c.name, reason: 'trùng nội dung với ' + dup.id }); continue; }   // V14.10.0 (P2-1): giảm chọn trùng
     const conf = detectComponentConflicts(selected.concat([c])).find(x => x.a === c.id || x.b === c.id);
     if (conf) { skipped.push({ id: c.id, name: c.name, reason: 'xung đột với Component ưu tiên cao hơn (' + conf.reason + ')' }); continue; }
-    if (used + t > budget && !c.pinned) { skipped.push({ id: c.id, name: c.name, reason: 'vượt ngân sách token' }); continue; }
+    if (used + t > budget) { skipped.push({ id: c.id, name: c.name, reason: 'vượt ngân sách token' }); continue; }   // V14.9.11 (CMP-2): Component ghim KHÔNG còn vượt ngân sách
+    if (c.pinned === true && pinnedUsed + t > pinnedCap) { skipped.push({ id: c.id, name: c.name, reason: 'vượt trần Component ghim (60% ngân sách)' }); continue; }
+    if (c.pinned === true) pinnedUsed += t;
     selected.push(c); used += t; perType[c.type] = (perType[c.type] || 0) + 1;
   }
   return { selected, skipped, tokens: used, budget };
@@ -6161,7 +6298,11 @@ function componentsPromptBlock(st, scene, opts) {
   opts = opts || {}; const lib = st && st.componentLibrary; if (!lib || !Array.isArray(lib.items) || !lib.items.length) return { block: '', used: [], skipped: [] };
   if (st.componentsAutoSelect === false) return { block: '', used: [], skipped: [] };
   const sc = componentSceneTags(scene, opts.extraText), adult = !!(opts.adultScene);
-  const r = selectComponents(lib, { text: sc.text, tags: sc.tags, adultScene: adult }, { budgetTokens: st.componentTokenBudget, excludeIds: opts.excludeIds });
+  /* V14.9.11 (CMP-1/4): ngân sách TÍNH CẢ tiêu đề khối; lượt viết tiếp dùng một phần ngân sách (budgetFactor) */
+  const _full = Math.max(200, Math.floor(Number(st.componentTokenBudget) || 1200)), _f = Math.min(1, Math.max(0.1, Number(opts.budgetFactor) || 1)), _hdr = componentTokens(COMPONENT_BLOCK_HEADER);
+  const _allowed = Math.floor(_full * _f), _body = _allowed - _hdr;   // V14.10.0 (P2-1): tổng (tiêu đề + thân) KHÔNG vượt phần ngân sách được phép; bỏ sàn 200 token vốn làm lượt viết tiếp vượt 50%
+  if (_body < 40) return { block: '', used: [], skipped: [{ id: '*', name: 'tất cả', reason: 'ngân sách ' + _allowed + ' token không đủ chứa tiêu đề khối (' + _hdr + ') + nội dung tối thiểu — không chèn Component' }] };
+  const r = selectComponents(lib, { text: sc.text, tags: sc.tags, adultScene: adult }, { budgetTokens: _body, exactBudget: true, excludeIds: opts.excludeIds, restIds: opts.restIds });
   if (!r.selected.length) return { block: '', used: [], skipped: r.skipped };
   const body = r.selected.map(c => '- [' + c.type.toUpperCase() + '] ' + c.name + ': ' + String(c.translatedContent).replace(/\s+/g, ' ').trim()).join('\n');
   return { block: COMPONENT_BLOCK_HEADER + '\n' + body, used: r.selected.map(c => c.id), skipped: r.skipped };
@@ -6248,10 +6389,21 @@ function extractRedQuillDiscover(html) {
 }
 
 /* V14.9.0: cầu nối Prompt Composer. Ghi nhận Component đã dùng vào st.componentUsageLog (giới hạn 120). Không đổi Canon/Memory. */
-function componentsBlockForScene(o, s) {
+function componentsBlockForScene(o, s, mode) {
   try {
     const st = o && o.state; if (!st || !st.componentLibrary) return '';
-    const r = componentsPromptBlock(st, s, { adultScene: !!(st.mature && typeof sceneIsAdult === 'function' && sceneIsAdult(st, s)), extraText: o.chapterGoal });
+    const cont = mode === 'continue';
+    /* V14.9.11 (CMP-3): luân phiên nhẹ — Component (không phải rule, không ghim) đã dùng ở CẢ 2 scene liền trước trong cùng chương thì nghỉ ở scene mới; lượt viết tiếp cùng scene thì KHÔNG luân phiên (giữ nhất quán). */
+    let restIds = [];
+    if (!cont && Array.isArray(st.componentUsageLog) && o.chapterNumber) {
+      const sceneIds = [], byScene = {};
+      st.componentUsageLog.filter(x => x && x.chapter === o.chapterNumber && x.scene && x.scene !== (s && s.id)).forEach(x => { if (!byScene[x.scene]) { byScene[x.scene] = new Set(); sceneIds.push(x.scene); } (x.ids || []).forEach(i => byScene[x.scene].add(i)); });
+      if (sceneIds.length >= 2) {
+        const a = byScene[sceneIds[sceneIds.length - 1]], b = byScene[sceneIds[sceneIds.length - 2]], items = (st.componentLibrary.items || []);
+        restIds = Array.from(a).filter(id => b.has(id)).filter(id => { const c = items.find(x => x && x.id === id); return c && c.type !== 'rule' && c.pinned !== true && c.alwaysOn !== true; });
+      }
+    }
+    const r = componentsPromptBlock(st, s, { adultScene: !!(st.mature && typeof sceneIsAdult === 'function' && sceneIsAdult(st, s)), extraText: o.chapterGoal, budgetFactor: cont ? 0.5 : 1, restIds });
     if (r.used.length) { if (!Array.isArray(st.componentUsageLog)) st.componentUsageLog = []; st.componentUsageLog.push({ at: Date.now(), chapter: o.chapterNumber || 0, scene: s && s.id || '', ids: r.used }); if (st.componentUsageLog.length > 120) st.componentUsageLog.splice(0, st.componentUsageLog.length - 120); }
     return r.block;
   } catch (_) { return ''; }

@@ -350,3 +350,12 @@ html{color-scheme:dark}
 }
 /* V14.7.47: iPhone Safari tự phóng to trang khi focus ô nhập <16px. Các luật .char-detail/.rel-item/.mode-control đặc hiệu hơn nên thắng khối @supports ở trên → ép 16px trên thiết bị cảm ứng. */
 @media (hover:none) and (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select,.char-detail input,.char-detail textarea,.char-detail select,.rel-item .row3 input,.mode-control select{font-size:16px !important}}
+
+/* V14.9.6 (web-design-guidelines): focus rõ cho bàn phím, giảm chuyển động theo hệ thống, bỏ trễ chạm đúp, chặn cuộn lan trong hộp thoại */
+button:focus-visible,a:focus-visible,summary:focus-visible,[role=button]:focus-visible,.pane-tabs button:focus-visible{outline:2px solid var(--gold-dim,#c9a227);outline-offset:2px}
+button,select,input[type=checkbox],input[type=radio],summary,label{touch-action:manipulation}
+.modal-box{overscroll-behavior:contain}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important}}
+
+/* V14.9.7: .modal-close là <button> (bàn phím/đọc màn hình) — giữ nguyên diện mạo cũ */
+button.modal-close{background:none;border:0;padding:0;font-family:inherit;z-index:1}

@@ -20,7 +20,7 @@ assert(!/from\s*=\s*"\/(index\.html)?"/.test(toml)&&!/from\s*=\s*"\/\.netlify/.t
 assert(fs.existsSync(path.join(root,'404.html')),'thiếu 404.html');
 // 4) CORS: không ghi cứng "*" ở toml; mọi function đọc ALLOWED_ORIGIN
 assert(!/Access-Control-Allow-Origin\s*=\s*"\*"/.test(toml),'netlify.toml không được đặt CORS * toàn site');
-for(const f of ['netlify/functions/write-chapter-background.js','netlify/functions/create-job.js','netlify/functions/job-status.js','netlify/functions/security-status.js']) assert(/"Access-Control-Allow-Origin"\s*:\s*(process\.env\.ALLOWED_ORIGIN|origin)/.test(rd(f)),f+': CORS phải theo ALLOWED_ORIGIN');
+for(const f of ['netlify/functions/write-chapter-background.js','netlify/functions/create-job.js','netlify/functions/job-status.js','netlify/functions/security-status.js']) assert(/"Access-Control-Allow-Origin"\s*:\s*(process\.env\.ALLOWED_ORIGIN|origin)/.test(rd(f))||/lib\/cors/.test(rd(f)),f+': CORS phải theo ALLOWED_ORIGIN (trực tiếp hoặc qua lib/cors — V14.10.0 chuyển sang helper dùng chung)');
 // 5) DEPLOY.md không hứa file .github mà zip không có
 if(!fs.existsSync(path.join(root,'.github'))) assert(/không kèm/.test(rd('DEPLOY.md')),'DEPLOY.md phải nói rõ gói không kèm .github');
 console.log('PASS V12.32.14 repo hygiene');

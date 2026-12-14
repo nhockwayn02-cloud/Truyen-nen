@@ -5,7 +5,7 @@ const mod={exports:{}};let queue=[];const bodies=[];
 const sse=chunks=>({ok:true,status:200,headers:{get:()=>'text/event-stream'},body:{getReader(){let i=0;const enc=new TextEncoder();return{read:async()=>i<chunks.length?{done:false,value:enc.encode('data: '+JSON.stringify(chunks[i++])+'\n\n')}:(i++===chunks.length?{done:false,value:enc.encode('data: [DONE]\n\n')}:{done:true})};}}});
 const json=(content,reasoning,fin)=>({ok:true,status:200,headers:{get:()=>'application/json'},json:async()=>({choices:[{message:{content,reasoning},finish_reason:fin||'stop'}]})});
 const sandbox={module:mod,exports:mod.exports,console,process,Buffer,setTimeout,clearTimeout,URL,AbortController,TextDecoder,TextEncoder,
-  require:n=>(n==='@netlify/blobs'?{getStore(){},connectLambda(){}}:require(n)),
+  require:n=>(n==='@netlify/blobs'?{getStore(){},connectLambda(){}}:n==='../../lib/security'?require('../lib/security'):require(n)),   /* V14.9.11: shim ánh xạ lib/security (đường dẫn tương đối khác khi nạp bằng vm) */
   fetch:async(url,opt)=>{bodies.push(JSON.parse(opt.body));return queue.shift();}};
 vm.createContext(sandbox);
 vm.runInContext(src+'\n;module.exports.api={callOpenRouter,callExtract};',sandbox);

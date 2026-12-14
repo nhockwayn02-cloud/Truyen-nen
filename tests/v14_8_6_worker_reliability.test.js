@@ -64,8 +64,10 @@ const SC = { kind: 'scene' };
   });
   await t('định tuyến 18+ ở client: adaptiveSceneRoute dùng state.modelNsfw khi nsfwMode=always + mature (đọc mã)', () => {
     const c = fs.readFileSync(path.join(root, 'app/client.js'), 'utf8'); const i = c.indexOf('function adaptiveSceneRoute'); assert.ok(i > 0);
-    const body = c.slice(i, i + 1800); assert.ok(/state\.modelNsfw/.test(body) && /nsfw:\s*true/.test(body) && /always/.test(body), 'thiếu nhánh định tuyến 18+');
-    assert.ok(/model:\s*state\.modelNsfw/.test(body));
+    /* V14.10.0: quy tắc đã chuyển sang decideSceneRoute dùng chung (shared/core.js); client vẫn phải truyền state.modelNsfw, và hàm dùng chung vẫn phải có nhánh always + nsfw:true. */
+    const client = c.slice(i, i + 600), j = c.indexOf('function decideSceneRoute'); assert.ok(j > 0); const body = c.slice(j, j + 2500);
+    assert.ok(/decideSceneRoute\(/.test(client) && /nsfwModel:\s*state\.modelNsfw/.test(client), 'client không truyền state.modelNsfw');
+    assert.ok(/nsfw:\s*true/.test(body) && /always/.test(body), 'thiếu nhánh định tuyến 18+'); assert.ok(/model:\s*nsfwModel/.test(body));
   });
   await t('model chính/18+ mặc định trong mã không đổi so với bản V14.8.5', () => {
     const bk = path.join(root, '../z60_pre86'); if (!fs.existsSync(bk)) return;

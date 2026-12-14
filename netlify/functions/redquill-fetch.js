@@ -4,7 +4,9 @@
 const sec = require("../../lib/security");
 const ALLOWED = ["redquill.net", "www.redquill.net"];
 const MAX_BYTES = 1_500_000, TIMEOUT_MS = 9000;
-const cors = () => ({ "Access-Control-Allow-Origin": process.env.ALLOWED_ORIGIN || "*", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, X-App-Passcode" });
+let _cors; try { _cors = require("../../lib/cors"); } catch (_) { _cors = { headers: () => ({ "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Authorization" }) }; }   // V14.10.0: không có helper ⇒ KHÔNG gửi Allow-Origin (fail-closed)
+let _evt = null;
+const cors = () => _cors.headers(_evt, "POST, OPTIONS");
 const json = (statusCode, obj) => ({ statusCode, headers: Object.assign({ "Content-Type": "application/json" }, cors()), body: JSON.stringify(obj) });
 
 function checkTarget(raw) {
@@ -35,6 +37,7 @@ async function fetchPublic(url, fetchImpl) {
 }
 exports.checkTarget = checkTarget; exports.fetchPublic = fetchPublic;
 exports.handler = async (event, ctx, fetchImpl) => {
+  _evt = event;
   if (event.httpMethod === "OPTIONS") return json(204, {});
   if (event.httpMethod !== "POST") return json(405, { error: "Method not allowed" });
   let body; try { body = JSON.parse(event.body || "{}"); } catch (_) { return json(400, { error: "JSON không hợp lệ" }); }

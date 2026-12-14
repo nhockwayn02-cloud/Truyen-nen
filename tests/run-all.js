@@ -1,6 +1,6 @@
 // Chạy toàn bộ test:  npm test   (hoặc: node tests/run-all.js)
-// Test trình duyệt (e2e*.py) cần: pip install playwright && playwright install chromium — nếu thiếu sẽ được BỎ QUA và báo rõ.
-const { spawnSync } = require("child_process"), path = require("path");
+// Test trình duyệt (e2e*.py) cần: pip install playwright && playwright install chromium — nếu thiếu: suite E2E tuỳ chọn = SKIP (không tính là PASS), suite bắt buộc = BLOCKED (không tính là FAIL).
+const path = require("path"), R = require("./lib/runner");
 const dir = __dirname; const suites = [
   ["Đồng bộ code dùng chung", process.execPath, ["sync-check.js"]],
   ["Unit Quality Gate (core)", process.execPath, ["core.test.js"]],
@@ -79,6 +79,14 @@ const dir = __dirname; const suites = [
   ["V14.9.0 Thư viện Components + RedQuill Importer (mock)", process.execPath, ["v14_9_0_component_library.test.js"]],
   ["V14.9.1 Xuất/nhập không cần AI/đề xuất theo từ khoá (mock)", process.execPath, ["v14_9_1_component_export_import_suggest.test.js"]],
   ["V14.9.2 Gợi ý chương sau theo nhóm + gợi ý cũ bị gắn lại (mock)", process.execPath, ["v14_9_2_hint_options_stale_hint.test.js"]],
+  ["V14.9.11 Components: ngân sách, ghim, luân phiên, 10 loại cảnh, parity (mock)", process.execPath, ["v14_9_11_components_budget.test.js"]],
+  ["V14.9.11 Script live-test (máy chủ giả, không gọi model thật)", process.execPath, ["v14_9_11_live_test_script.test.js"]],
+  ["V14.9.11 SSRF: địa chỉ IPv4/IPv6, DNS strict, redirect, worker tự xác minh (mock + máy chủ cục bộ)", process.execPath, ["v14_9_11_ssrf_security.test.js"]],
+  ["V14.9.10 Xử lý nốt audit: DNS nội bộ, prompt dài, gợi ý cũ, poll, escape (mock)", process.execPath, ["v14_9_10_remaining_audit.test.js"]],
+  ["V14.9.9 Component trong prompt viết tiếp/Hot Finish/top-up (mock)", process.execPath, ["v14_9_9_components_continuation.test.js"]],
+  ["V14.9.8 Vá lỗi audit: đếm từ, backup/import, chặn plan_memory6 (tĩnh)", process.execPath, ["v14_9_8_audit_patches.test.js"]],
+  ["V14.9.7 Dọn giao diện: nhãn, nút đóng, dấu … (tĩnh)", process.execPath, ["v14_9_7_ui_cleanup.test.js"]],
+  ["V14.9.6 Giao diện theo web-design-guidelines (tĩnh)", process.execPath, ["v14_9_6_ui_guidelines.test.js"]],
   ["V14.9.5 SPICE luôn cho phép + gợi ý dài (mock)", process.execPath, ["v14_9_5_spice_always_hint.test.js"]],
   ["V14.9.4 Mật độ tình tiết + bối cảnh + độ dài cảnh nóng (mock)", process.execPath, ["v14_9_4_density_setting_hotlength.test.js"]],
   ["V14.9.3 Biến thể cảnh nóng + neo ngoại hình (mock)", process.execPath, ["v14_9_3_hot_variety_appearance.test.js"]],
@@ -86,6 +94,7 @@ const dir = __dirname; const suites = [
   ["E2E Components V14.9.1: xuất/nhập khi AI lỗi/đề xuất (iPhone viewport, mock)", "python3", ["e2e_components_v1491.py"], {}, true],
   ["E2E V14.9.2: gợi ý chương sau theo nhóm (iPhone viewport, mock)", "python3", ["e2e_hint_options.py"], {}, true],
   ["E2E V14.9.3: cài đặt toàn cục tới worker (mock)", "python3", ["e2e_worker_payload_v1493.py"], {}, true],
+  ["E2E V14.9.8: nạp backup V10.2 + bảo vệ API key (mock)", "python3", ["e2e_import_backup_v1498.py"], {}, true],
   ["V14.7.45 Giới thiệu nhân vật giảm dần + hồ sơ vắng mặt", process.execPath, ["v14_7_45_intro_taper.test.js"]],
   ["V14.7.44 AI điền hồ sơ nhân vật còn trống", process.execPath, ["v14_7_44_char_fill.test.js"]],
   ["V14.7.43 Văn lan man (câu lê thê, giọng bản tin)", process.execPath, ["v14_7_43_runon_drift.test.js"]],
@@ -185,6 +194,17 @@ const dir = __dirname; const suites = [
   ["Bảo mật server", process.execPath, ["security.test.js"]],
   ["Tích hợp worker", process.execPath, ["worker.integration.js"], { EXTRACT_CONCURRENCY: "3" }],
   ["Tích hợp worker: trượt Gate", process.execPath, ["worker.gatefail.js"]],
+  ["V14.9.12 Runner V2: PASS/FAIL/SKIP/BLOCKED + timeout", process.execPath, ["v14_9_12_runner_v2.test.js"]],
+  ["V14.9.12 Security V2: ghim IP (TLS cục bộ) + ma trận strict", process.execPath, ["v14_9_12_pinning_strict.test.js"]],
+  ["V14.9.12 Live Test V2: pipeline/continuity/resume/cost guard (mock)", process.execPath, ["v14_9_12_live_test_v2.test.js"]],
+  ["V14.9.12 Components: CMP-1…4 trên 24 cảnh (offline)", process.execPath, ["v14_9_12_components_eval.test.js"]],
+  ["V14.10.0 P0: COMPLETE giả, Full Pipeline 3 chương, CostGuard, checkpoint (worker thật + mock AI)", process.execPath, ["v14_10_0_p0_reliability.test.js"]],
+  ["V14.10.0 P1: CORS dùng chung, token qua header, strict fail-closed", process.execPath, ["v14_10_0_security_cors.test.js"]],
+  ["V14.10.0 P1-5: định tuyến model NEVER/AUTO/ALWAYS/MATURE_ONLY (worker thật + mock AI)", process.execPath, ["v14_10_0_routing.test.js"]],
+  ["V14.10.0 P0-5: bảo vệ dữ liệu — schema nhập, snapshot trước ghi đè, migration rollback", process.execPath, ["v14_10_0_data_protection.test.js"]],
+  ["V14.10.0 P2-1: Components — ngân sách/tiêu đề, rule không thẻ, trùng lặp, không ghi đè Canon, OFF/AUTO/ON", process.execPath, ["v14_10_0_components.test.js"]],
+  ["V14.10.0 P2-2: nguồn gốc Memory, lịch sử foreshadowing, truy ngược, thứ tự timeline (worker thật + mock AI)", process.execPath, ["v14_10_0_memory_provenance.test.js"]],
+  ["V14.10.0 P2-4: nhãn trạng thái job/chương (không có COMPLETE chung)", process.execPath, ["v14_10_0_ui_status.test.js"]],
   ["E2E giao diện", "python3", ["e2e.py"], {}, true],
   ["E2E V14.0.15 tính năng mới", "python3", ["e2e_v14_0_15.py"], {}, true],
   ["E2E job nền", "python3", ["e2e_bg.py"], {}, true],
@@ -195,14 +215,22 @@ const dir = __dirname; const suites = [
   ["E2E V14.1 form tu luyện + Story Bible + vật phẩm", "python3", ["e2e_v14_1_cultivation.py"], {}, true],
   ["E2E Outline AI theo cài đặt 18+", "python3", ["e2e_outline_mature.py"], {}, true],
 ];
-let failed = 0, skipped = 0;
-for (const [name, cmd, args, env, optional] of suites) {
-  const r = spawnSync(cmd, args.map(a => path.join(dir, a)), { encoding: "utf8", env: Object.assign({}, process.env, env || {}), cwd: path.join(dir, "..") });
-  const out = (r.stdout || "") + (r.stderr || "");
-  if (optional && /No module named 'playwright'|Executable doesn't exist|ENOENT/.test(out + (r.error || ""))) { console.log(`SKIP  ${name} (thiếu playwright/python)`); skipped++; continue; }
-  const last = out.trim().split("\n").filter(l => /PASS|FAIL|completed/.test(l)).pop() || "";
-  console.log(`${r.status === 0 ? "PASS " : "FAIL "} ${name}  ${last.trim().slice(0, 90)}`);
-  if (r.status !== 0) { failed++; console.log(out.split("\n").filter(l => /FAIL|Error/.test(l)).slice(0, 8).join("\n")); }
-}
-console.log(failed ? `\n${failed} bộ test THẤT BẠI` : `\nTẤT CẢ ĐỀU PASS${skipped ? ` (bỏ qua ${skipped} bộ e2e)` : ""}`);
-process.exit(failed ? 1 : 0);
+
+/* V14.9.12 Regression Runner V2 — xem tests/lib/runner.js. Tuỳ chọn: --strict (BLOCKED/SKIP làm exit≠0), --require-e2e (E2E thiếu môi trường = BLOCKED), --timeout=<giây> (mặc định 180), --report-dir=<thư mục>. */
+const argv = process.argv.slice(2), has = f => argv.includes(f), val = (n, d) => { const a = argv.find(x => x.startsWith("--" + n + "=")); return a ? a.split("=")[1] : d; };
+const _strictSuites = /v14_9_11_live_test|security\.test|v14_3_4_create_job|v14_7_8_create_job|v14_9_10_remaining|v14_9_11_ssrf|v14_9_12_/;
+const timeoutMs = Math.max(5, Number(val("timeout", 180))) * 1000;
+const specs = suites.map(([name, cmd, args, env, optional]) => {
+  /* Các fixture cũ dùng endpoint giả "http://mock/..." → chạy với lối thoát ALLOW_INSECURE_ENDPOINT=1 (chỉ trong test, KHÔNG dùng ở production); suite kiểm chính việc xác minh endpoint thì không đặt. */
+  const defEnv = args.some(a => _strictSuites.test(String(a))) || cmd !== process.execPath ? {} : { ALLOW_INSECURE_ENDPOINT: "1" };
+  const isE2E = cmd === "python3";
+  /* V14.10.0: phân loại nhóm để báo cáo (E2E / Security / Worker / Model Routing / CostGuard / Memory-Canon / Integration / Unit). Phân loại theo tên suite — chỉ để thống kê, không ảnh hưởng PASS/FAIL. */
+  const group = isE2E ? "E2E" : /bảo mật|security|ssrf|cors|ghim ip|token/i.test(name) ? "Security" : /định tuyến|routing/i.test(name) ? "Model Routing" : /cost|ngân sách|budget/i.test(name) ? "CostGuard" : /worker|checkpoint|resume|job nền|COMPLETE giả/i.test(name) ? "Worker" : /memory|canon|continuity|bộ nhớ|nhân vật|timeline|story clock|ledger/i.test(name) ? "Memory/Canon" : /integration|tích hợp|live test|pipeline|runner/i.test(name) ? "Integration" : "Unit";
+  return { name, group, cmd, args: args.map(a => path.join(dir, a)), env: Object.assign({}, defEnv, env || {}), kind: isE2E ? "e2e" : "node", skipReason: isE2E && has("--skip-e2e") ? "bỏ qua có chủ đích bằng --skip-e2e (chưa được kiểm chứng)" : undefined, optional: !!optional, timeoutMs: /worker\.integration|e2e/.test(args.join(" ")) ? Math.max(timeoutMs, 240000) : timeoutMs };
+});
+(async () => {
+  const rep = await R.runSuites(specs, { cwd: path.join(dir, ".."), requireE2E: has("--require-e2e"), log: console.log });
+  const files = R.writeReports(rep, val("report-dir", path.join(dir, "reports")));
+  console.log("\n" + R.summaryText(rep) + "\nBáo cáo: " + path.relative(process.cwd(), files.json) + " , " + path.relative(process.cwd(), files.txt));
+  process.exit(rep.FAIL || ((has("--strict")) && (rep.SKIP || rep.BLOCKED)) ? 1 : 0);
+})();

@@ -1,0 +1,2 @@
+# Chỉ cần khi chạy test E2E giao diện (tests/e2e*.py). Test unit/integration/worker chỉ cần Node.
+playwright>=1.40

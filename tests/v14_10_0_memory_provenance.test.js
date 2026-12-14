@@ -1,0 +1,23 @@
+// V14.10.0 P2-2 — Nguồn gốc Memory (chương + câu trích nguyên văn + certainty), lịch sử trạng thái foreshadowing, truy ngược, thứ tự timeline.
+// Worker THẬT + Mock AI (Memory merge = logic thật của worker). KHÔNG model thật.
+process.env.ALLOW_INSECURE_ENDPOINT = "1";
+const assert = require("assert"), fs = require("fs"), vm = require("vm"), path = require("path"), D = require("../scripts/lib/pipeline-driver"), MM = require("../scripts/lib/mock-model");
+const ctx = {}; vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(__dirname, "../shared/core.js"), "utf8") + "\n;this.T={traceMemoryItem,checkTimelineOrder};", ctx); const T = ctx.T;
+let pass = 0, fail = 0; const run = async (n, f) => { try { await f(); pass++; console.log("PASS " + n); } catch (e) { fail++; console.log("FAIL " + n + " — " + (e.stack || e.message).split("\n").slice(0, 3).join(" | ")); } };
+const base = () => ({ sceneContinuation: false, chapters: [], characters: [{ name: "Minh", tier: "supporting", firstAppearance: 1 }], locations: [], items: [], threads: [], mainCharProfile: { name: "Lan", age: 28 }, arcs: [{ id: "a1", name: "Arc 1", goal: "Lan giữ hồ sơ", active: true }], chapterOutline: "" });
+(async () => {
+  const m = await MM.create().start(); m.reviewOk = true; m.usage = true; m.nScenes = 3; m.words = 1800; let st = base(); const texts = {};
+  for (let n = 1; n <= 3; n++) { m.chapter = n; const j = await D.runJob("mp" + n, { endpoint: m.url, storyState: st, jobOver: { draftOnly: false } }); assert.strictEqual(j.resultChapter.lifecycle, "COMPLETE", "ch" + n + " " + JSON.stringify([j.status, j.error, (j.resultChapter.completion || {}).reasons, j.resultChapter.verification && j.resultChapter.verification.checks])); st = j.storyState; texts[n] = j.resultChapter.text; }
+  await run("1 mọi mục Memory mới có nguồn: chương đúng, câu trích NGUYÊN VĂN có trong văn bản chương đó, certainty=confirmed", () => {
+    const all = [].concat(st.timeline, st.foreshadowing, st.knowledgeLedger); assert.ok(all.length >= 6); for (const it of all) { assert.ok(it.source, "thiếu source: " + JSON.stringify(it).slice(0, 120)); assert.strictEqual(it.source.certainty, "confirmed"); assert.ok(it.source.evidence.length >= 8, "evidence rỗng"); const ch = it.source.chapter; assert.ok(ch >= 1 && ch <= 3); const norm = (s) => String(s).replace(/\s+/g, " ").toLowerCase(); assert.ok(norm(texts[ch]).includes(norm(it.source.evidence)), "evidence không có trong chương " + ch + ": " + it.source.evidence); } });
+  await run("2 foreshadowing giữ LỊCH SỬ đổi trạng thái trên cùng một mục (seeded→developing→paid_off), mỗi bước có chương + trích dẫn", () => {
+    assert.strictEqual(st.foreshadowing.length, 1); const f = st.foreshadowing[0]; assert.deepStrictEqual(f.history.map((h) => h.status), ["seeded", "developing", "paid_off"]); assert.deepStrictEqual(f.history.map((h) => h.chapter), [1, 2, 3]); assert.strictEqual(f.source.chapter, 1, "nguồn gốc = chương gieo"); });
+  await run("3 truy ngược: traceMemoryItem(id) → chương nguồn + trích dẫn; id lạ → null; mục cũ (không source) → certainty 'legacy-unverified' (không giả là đã xác nhận)", () => {
+    const e = st.timeline[0], r = T.traceMemoryItem(st, e.id); assert.strictEqual(r.kind, "timeline"); assert.strictEqual(r.chapter, e.source.chapter); assert.ok(r.evidence); assert.strictEqual(T.traceMemoryItem(st, "nope"), null);
+    const legacy = { timeline: [{ id: "old1", chapter: 4, summary: "cũ" }] }; const l = T.traceMemoryItem(legacy, "old1"); assert.strictEqual(l.certainty, "legacy-unverified"); assert.strictEqual(l.chapter, 4); });
+  await run("4 thứ tự timeline: dữ liệu worker sinh ra đúng thứ tự; phát hiện chèn sai thứ tự và thiếu số chương", () => {
+    assert.strictEqual(T.checkTimelineOrder(st.timeline).length, 0); const bad = st.timeline.concat([{ id: "late", chapter: 1, summary: "x" }, { id: "nochap", summary: "y" }]); const r = T.checkTimelineOrder(bad); assert.strictEqual(r.length, 2); assert.ok(/sai thứ tự/.test(r[0].issue) && /thiếu số chương/.test(r[1].issue)); });
+  await run("5 không mất dữ liệu cũ khi tổng hợp: mục tạo ở chương 1 (id, source) giữ nguyên sau chương 2 và 3; không có sự kiện trùng", () => {
+    const first = st.timeline.filter((e) => e.chapter === 1); assert.ok(first.length >= 1); assert.ok(first.every((e) => e.source.chapter === 1)); const keys = st.timeline.map((e) => e.summary.toLowerCase()); assert.strictEqual(new Set(keys).size, keys.length); });
+  await m.stop(); console.log(`\n${pass} PASS, ${fail} FAIL (Worker THẬT + Mock AI; Memory = logic thật của worker; KHÔNG model thật)`); process.exit(fail ? 1 : 0);
+})();

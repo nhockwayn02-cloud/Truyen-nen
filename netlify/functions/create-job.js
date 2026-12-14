@@ -1,4 +1,6 @@
 const { getStore, connectLambda } = require("@netlify/blobs");
+let _cors; try { _cors = require("../../lib/cors"); } catch (_) { _cors = { headers: () => ({ "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Authorization" }) }; }   // V14.10.0: không có helper ⇒ KHÔNG gửi Allow-Origin (fail-closed)
+let _evt = null;
 const crypto = require("crypto");
 const zlib = require("zlib");
 const sec = require("../../lib/security");
@@ -17,7 +19,7 @@ function getJobStore(event) {
 function hashSecret(v) { return crypto.createHash("sha256").update(String(v || "")).digest("hex"); }
 function jsonResponse(statusCode, obj) {
   // ALLOWED_ORIGIN (tuỳ chọn): đặt đúng địa chỉ site của bạn để chặn trang lạ gọi API từ trình duyệt.
-  return { statusCode, headers: { "Access-Control-Allow-Origin": process.env.ALLOWED_ORIGIN || "*", "Access-Control-Allow-Methods":"POST, OPTIONS", "Access-Control-Allow-Headers":"Content-Type, X-App-Passcode, X-Body-Encoding", "Content-Type":"application/json" }, body: JSON.stringify(obj) };
+  return { statusCode, headers: { ...(_cors.headers(_evt, "POST, OPTIONS")), "Content-Type":"application/json" }, body: JSON.stringify(obj) };
 }
 function encryptApiKey(apiKey) {
   const secret = process.env.JOB_SECRET || process.env.NETLIFY_JOB_SECRET || process.env.NETLIFY_API_TOKEN || "";
@@ -45,6 +47,7 @@ function withTimeout(promise, ms, label) {
   let t; return Promise.race([promise, new Promise((_, rej) => { t = setTimeout(() => rej(new Error(label + " quá chậm (> " + Math.round(ms / 1000) + " giây)")), ms); })]).finally(() => clearTimeout(t));
 }
 exports.handler = async (event) => {
+  _evt = event;
   if (event.httpMethod === "OPTIONS") return jsonResponse(204, {});
   if (event.httpMethod !== "POST") return jsonResponse(405, { error:"Method not allowed" });
 
@@ -64,6 +67,7 @@ exports.handler = async (event) => {
     if (!storyState || !apiKey) return jsonResponse(400, { error:"Thiếu storyState hoặc API key" });
     const ep = sec.validateEndpoint(body.apiEndpoint || DEFAULT_ENDPOINT);
     if (!ep.ok) return jsonResponse(400, { error: ep.error });
+    if (process.env.ALLOW_INSECURE_ENDPOINT !== "1" || sec.isStrictEndpointSecurity(process.env)) { const dn = await sec.checkResolvedPublic(new URL(ep.url).hostname, undefined, undefined, { strict: sec.isStrictEndpointSecurity(process.env) }); if (!dn.ok) return jsonResponse(400, { error: dn.error }); }   // V14.9.10 (S-3)
     if (JSON.stringify(storyState).length > 8_000_000) return jsonResponse(413, { error:"Story state quá lớn. Hãy backup/nén chương cũ trước khi gửi background." });
 
     const T0 = Date.now(); const timings = { payloadKB: Math.round((event.body || "").length / 1024) };

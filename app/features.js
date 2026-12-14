@@ -166,7 +166,7 @@
   function openHealth() {
     const overlay = document.createElement("div"); overlay.className = "modal-overlay";
     const box = document.createElement("div"); box.className = "modal-box"; box.style.maxWidth = "560px"; box.style.maxHeight = "86vh"; box.style.overflowY = "auto";
-    const paint = () => { box.innerHTML = '<div class="modal-close" id="healthClose">×</div>' + healthHtml(); box.querySelector("#healthClose").onclick = () => overlay.remove(); const sb = box.querySelector("#consistencyScanBtn"); if (sb) sb.onclick = scan; };
+    const paint = () => { box.innerHTML = '<button type="button" class="modal-close" id="healthClose" aria-label="Đóng">×</button>' + healthHtml(); box.querySelector("#healthClose").onclick = () => overlay.remove(); const sb = box.querySelector("#consistencyScanBtn"); if (sb) sb.onclick = scan; };
     const scan = async () => {
       const sb = box.querySelector("#consistencyScanBtn"); if (X.generating) { setStatus("Đang bận, đợi xong rồi quét.", true); return; }
       if (!(state.chapters || []).some(c => c && c.summary)) { showAlert("Chưa có tóm tắt chương để rà. Hãy chạy hậu kỳ trước."); return; }

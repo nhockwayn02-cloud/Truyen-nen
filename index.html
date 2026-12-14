@@ -6,7 +6,7 @@
 <meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
 <meta content="yes" name="apple-mobile-web-app-capable"/>
 <meta content="#0e0f13" name="theme-color"/>
-<title>Xưởng Truyện AI Pro Max v14.9.5 — Contract-First</title>
+<title>Xưởng Truyện AI Pro Max v14.10.0 Professional – Reliability Edition</title>
 <link href="https://fonts.googleapis.com" rel="preconnect"/>
 <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;1,400&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
 <link href="app/app.css" rel="stylesheet"/>
@@ -25,7 +25,7 @@
 <div class="brand">
 <div class="brand-mark"></div>
 <div>
-<div class="brand-name">Xưởng Truyện AI Pro Max <span style="font-size:11px;color:var(--gold);">V14.9.5</span></div>
+<div class="brand-name">Xưởng Truyện AI Pro Max <span style="font-size:11px;color:var(--gold);">V14.10.0 Professional – Reliability Edition</span></div>
 <div class="brand-sub">v14.0.20 · Contract-First · Adaptive Scene · Tạo Chương Hoàn Chỉnh · Quality Gate</div>
 </div>
 </div>
@@ -71,7 +71,7 @@
 <label for="apiKey">API Key</label>
 <div class="api-row">
 <input id="apiKey" placeholder="Dán API key" type="password"/>
-<button class="icon-btn" id="toggleKeyVis">👁</button>
+<button class="icon-btn" id="toggleKeyVis" type="button" aria-label="Hiện/ẩn API key">👁</button>
 </div>
 </div>
 <div style="margin-top:8px;">
@@ -108,38 +108,38 @@
 <div class="section-head" data-toggle=""><span>0.0. Style Bible</span><span class="chev">▾</span></div>
 <div class="section-body">
 <div class="row2">
-<div class="field"><label>Ngôi kể</label>
+<div class="field"><label for="povSelect">Ngôi kể</label>
 <select id="povSelect">
 <option selected="" value="third_limited">3 — giới hạn</option>
 <option value="third_omniscient">3 — toàn tri</option>
 <option value="first">1 — "tôi"</option>
 </select>
 </div>
-<div class="field"><label>Thì</label>
+<div class="field"><label for="tenseSelect">Thì</label>
 <select id="tenseSelect">
 <option selected="" value="past">Quá khứ</option>
 <option value="present">Hiện tại</option>
 </select>
 </div>
 </div>
-<div class="field"><label>Tông / Không khí</label><input id="toneInput" placeholder="VD: dark romance u ám" type="text"/></div>
-<div class="field"><label>Đoạn văn mẫu</label><textarea id="sampleStyleInput" placeholder="Dán 1-2 đoạn văn bạn muốn AI bắt chước" rows="3"></textarea></div>
-<div class="field"><label>Quy tắc văn phong bổ sung</label><textarea id="styleExtraInput" rows="2"></textarea></div>
+<div class="field"><label for="toneInput">Tông / Không khí</label><input id="toneInput" placeholder="VD: dark romance u ám" type="text"/></div>
+<div class="field"><label for="sampleStyleInput">Đoạn văn mẫu</label><textarea id="sampleStyleInput" placeholder="Dán 1-2 đoạn văn bạn muốn AI bắt chước" rows="3"></textarea></div>
+<div class="field"><label for="styleExtraInput">Quy tắc văn phong bổ sung</label><textarea id="styleExtraInput" rows="2"></textarea></div>
 <button class="btn btn-purple" id="saveStyleBibleBtn">💾 Lưu Style Bible</button>
 </div>
 </div><div class="section tone-gold settings-only-section" data-column="settings" data-section="">
 <div class="section-head" data-toggle=""><span>0.1. Story Bible</span><span class="chev">▾</span></div>
 <div class="section-body">
-<div class="field"><label>Cốt Truyện Chính</label><textarea id="mainPlot" rows="3"></textarea></div>
-<div class="field"><label>Thể Loại</label><input id="genre" type="text"/></div>
-<div class="field"><label>Thế Giới</label><textarea id="worldSetting" rows="2"></textarea></div>
-<div class="field"><label>Quy Tắc Thế Giới</label><textarea id="worldRules" rows="2"></textarea></div>
-<div class="field"><label style="color:var(--amber);">🧘 Hệ Thống Tu Luyện (tu tiên / huyền huyễn / võ hiệp)</label>
+<div class="field"><label for="mainPlot">Cốt Truyện Chính</label><textarea id="mainPlot" rows="3"></textarea></div>
+<div class="field"><label for="genre">Thể Loại</label><input id="genre" type="text"/></div>
+<div class="field"><label for="worldSetting">Thế Giới</label><textarea id="worldSetting" rows="2"></textarea></div>
+<div class="field"><label for="worldRules">Quy Tắc Thế Giới</label><textarea id="worldRules" rows="2"></textarea></div>
+<div class="field"><label for="cultivationSystem" style="color:var(--amber);">🧘 Hệ Thống Tu Luyện (tu tiên / huyền huyễn / võ hiệp)</label>
 <textarea id="cultivationSystem" rows="6" placeholder="Mô tả cảnh giới, tiểu tầng, tuổi thọ, điều kiện đột phá, độ hiếm... AI coi đây là canon và không tự đổi."></textarea>
 <input id="realmLadder" placeholder="Thang đại cảnh giới, thấp → cao, cách nhau dấu phẩy (để trống = Luyện Khí, Trúc Cơ, Kết Đan, Nguyên Anh)" type="text" style="margin-top:6px;"/>
 <div class="hint" style="margin-top:4px;">Mỗi đại cảnh giới chia 9 tiểu tầng (đệ nhất → đệ cửu trọng). Cảnh giới ngoài thang bị AI từ chối; đổi cảnh giới của nhân vật chỉ được chấp nhận khi chương kể rõ sự kiện đột phá.</div>
 <button class="btn btn-ghost btn-sm" id="cultSeedBtn" style="margin-top:4px;">📜 Nạp mẫu: Luyện Khí → Nguyên Anh (9 tầng)</button></div>
-<div class="field"><label>Quy Tắc Khác</label><textarea id="antagonist" rows="2"></textarea></div>
+<div class="field"><label for="antagonist">Quy Tắc Khác</label><textarea id="antagonist" rows="2"></textarea></div>
 <div class="field" style="border:1px dashed var(--line);border-radius:8px;padding:8px;">
 <label style="color:var(--purple);">🕵️ Âm mưu &amp; Kẻ thù (canon)</label>
 <div class="hint" style="margin-bottom:5px;">Không cần biết viết truyện: bấm nút, AI dựng bản âm mưu nhiều phe/nhiều tầng từ Cốt Truyện Chính và nhân vật hiện có. Bạn chỉ đọc, sửa vài chữ nếu muốn, rồi bấm Lưu. Bản đã lưu là chuẩn để AI không bịa lại mâu thuẫn ở mỗi chương.</div>
@@ -148,15 +148,15 @@
 <button type="button" class="btn btn-gold btn-sm" id="conspiracySaveBtn" style="margin-top:5px;">✅ Lưu làm canon</button>
 <span class="muted" id="conspiracyStatus" style="margin-left:6px;"></span>
 </div>
-<div class="field"><label style="color:var(--amber);">🗣️ Quy Tắc Xưng Hô</label><textarea id="pronounRules" rows="3"></textarea></div>
-<div class="field"><label style="color:var(--purple);">🎨 Miêu tả thế giới / không khí</label><textarea id="worldDescription" placeholder="Màu sắc, mùi, âm thanh, kiến trúc..." rows="3"></textarea></div>
+<div class="field"><label for="pronounRules" style="color:var(--amber);">🗣️ Quy Tắc Xưng Hô</label><textarea id="pronounRules" rows="3"></textarea></div>
+<div class="field"><label for="worldDescription" style="color:var(--purple);">🎨 Miêu tả thế giới / không khí</label><textarea id="worldDescription" placeholder="Màu sắc, mùi, âm thanh, kiến trúc..." rows="3"></textarea></div>
 <div class="toggle-row"><span>🔒 Khóa Story Bible</span><label class="switch"><input id="storyBibleLock" type="checkbox"/><span class="slider-tg"></span></label></div>
 <button class="btn btn-gold" id="saveSettingsBtn">💾 Lưu Story Bible</button>
 </div>
 </div><div class="section tone-pink settings-only-section" data-column="settings" data-section="">
 <div class="section-head" data-toggle=""><span>📚 Vocabulary Library</span><span class="chev">▾</span></div>
 <div class="section-body">
-<div class="field"><label>Mức độ explicit</label>
+<div class="field"><label for="explicitLevelSelect">Mức độ explicit</label>
 <select id="explicitLevelSelect">
 <option value="subtle">Nhẹ nhàng (fade-to-black)</option>
 <option value="sensual">Gợi cảm (cảm xúc, ít mô tả cơ thể)</option>
@@ -165,10 +165,10 @@
 <option value="wild">Cực mạnh (không né tránh gì)</option>
 </select>
 </div>
-<div class="field"><label>Từ muốn dùng (mỗi dòng 1 từ/cụm)</label><textarea id="vocabPreferred" placeholder="VD: cậu ấy, em, nàng, đôi mắt sâu thẳm..." rows="3"></textarea></div>
-<div class="field"><label>Từ muốn tránh</label><textarea id="vocabBanned" placeholder="VD: từ y khoa, từ thô tục, các từ sáo rỗng..." rows="3"></textarea></div>
-<div class="field"><label>Cụm đã dùng nhiều (AI tránh lặp)</label><textarea id="vocabOverused" placeholder="Tự động cập nhật sau mỗi chương" rows="2"></textarea></div>
-<div class="field"><label>Cách gọi bộ phận (nếu cần)</label><textarea id="vocabAnatomy" placeholder="VD: dùng 'ngực', tránh từ quá thô" rows="2"></textarea></div>
+<div class="field"><label for="vocabPreferred">Từ muốn dùng (mỗi dòng 1 từ/cụm)</label><textarea id="vocabPreferred" placeholder="VD: cậu ấy, em, nàng, đôi mắt sâu thẳm..." rows="3"></textarea></div>
+<div class="field"><label for="vocabBanned">Từ muốn tránh</label><textarea id="vocabBanned" placeholder="VD: từ y khoa, từ thô tục, các từ sáo rỗng..." rows="3"></textarea></div>
+<div class="field"><label for="vocabOverused">Cụm đã dùng nhiều (AI tránh lặp)</label><textarea id="vocabOverused" placeholder="Tự động cập nhật sau mỗi chương" rows="2"></textarea></div>
+<div class="field"><label for="vocabAnatomy">Cách gọi bộ phận (nếu cần)</label><textarea id="vocabAnatomy" placeholder="VD: dùng 'ngực', tránh từ quá thô" rows="2"></textarea></div>
 <button class="btn btn-pink" id="saveVocabBtn">💾 Lưu Vocabulary</button>
 <button class="btn btn-ghost" id="autoDetectOverusedBtn">🔍 Tự động tìm cụm lặp</button>
 </div>
@@ -344,17 +344,17 @@
 <div class="section-head" data-toggle=""><span>1. Current Status</span><span class="chev">▾</span></div>
 <div class="section-body">
 <div class="status-box" id="statusBox">Chưa có.</div>
-<div class="field"><label>🕐 Thời điểm hiện tại (Story Clock)</label>
+<div class="field"><label for="storyClock">🕐 Thời điểm hiện tại (Story Clock)</label>
 <div class="api-row">
 <input id="storyClock" placeholder="VD: Ngày 3, buổi tối / 2 tuần sau khi gặp" type="text"/>
 <button class="btn btn-ghost btn-sm" id="saveClockBtn" style="width:auto;flex:none;">Lưu</button>
 </div>
 <label class="hint" style="display:flex;gap:6px;align-items:center;margin-top:6px;"><input type="checkbox" id="storyClockAuto" checked style="width:auto;"/> Tự theo chương (đồng hồ tự cập nhật sau mỗi chương; bấm Lưu = ghim tay)</label>
 <div style="font-size:11px;color:var(--muted,#888);margin-top:4px;">Không bắt buộc. Chỉ để AI giữ dòng thời gian nhất quán — AI KHÔNG ghi nó ra thành nhãn trong văn. Để trống: app tự suy ra từ mạch truyện sau mỗi chương.</div>
-<label style="margin-top:8px">👥 Số nhân vật có tên tối đa mỗi chương</label>
+<label for="maxNamedChars" style="margin-top:8px">👥 Số nhân vật có tên tối đa mỗi chương</label>
 <select id="maxNamedChars"><option value="4">4 (gọn)</option><option value="5">5</option><option value="6">6 (mặc định)</option><option value="8">8</option><option value="10">10</option><option value="12">12 (dàn đông)</option></select>
 <div style="font-size:11px;color:var(--muted,#888);margin-top:4px;">Tính cả nhân vật chính. Vượt mức này thì Quality Gate báo lỗi cứng. Truyện dài nhiều tuyến nên chọn 8–10.</div>
-<label style="margin-top:8px">⏳ Nhịp thời gian giữa các chương</label>
+<label for="timePace" style="margin-top:8px">⏳ Nhịp thời gian giữa các chương</label>
 <select id="timePace"><option value="">Tự do (AI tự quyết)</option><option value="scene">Cùng ngày (vài giờ/chương)</option><option value="day">Khoảng 1 ngày/chương</option><option value="fewdays">Vài ngày/chương</option><option value="week">Khoảng 1 tuần/chương</option></select>
 </div>
 <textarea id="statusEdit" rows="6" style="display:none;"></textarea>
@@ -424,13 +424,13 @@
 </div><div class="section tone-green settings-only-section" data-column="settings" data-section="">
 <div class="section-head" data-toggle=""><span>2. Chỉ Đạo</span><span class="chev">▾</span></div>
 <div class="section-body">
-<div class="field"><label>Mệnh lệnh chương tới <span class="hint">(brief bắt buộc — AI phải bám đầy đủ)</span></label><textarea id="directive" rows="3"></textarea></div>
-<div class="field"><label>Kiểu gợi ý chương sau <span class="hint">(áp dụng cho gợi ý tự động và nút bên dưới)</span></label><select id="hintStyle"><option value="auto">Tự động (theo truyện & thiết lập)</option><option value="normal">Bình thường</option><option value="resist">Có chống cự</option><option value="twist">Đảo chiều / bước ngoặt</option><option value="escalate">Leo thang</option><option value="slow">Chậm lại, đào sâu cảm xúc</option></select>
-<label style="margin-top:8px">Độ dài & cách viết gợi ý</label><select id="hintFormat"><option value="detail">Chi tiết (400–600 từ)</option><option value="beats">Gọn theo nhịp + điểm kết chương (150–260 từ)</option></select><button type="button" id="regenHintBtn" style="margin-top:6px">✨ Tạo lại gợi ý chương sau</button>
+<div class="field"><label for="directive">Mệnh lệnh chương tới <span class="hint">(brief bắt buộc — AI phải bám đầy đủ)</span></label><textarea id="directive" rows="3"></textarea></div>
+<div class="field"><label for="hintStyle">Kiểu gợi ý chương sau <span class="hint">(áp dụng cho gợi ý tự động và nút bên dưới)</span></label><select id="hintStyle"><option value="auto">Tự động (theo truyện & thiết lập)</option><option value="normal">Bình thường</option><option value="resist">Có chống cự</option><option value="twist">Đảo chiều / bước ngoặt</option><option value="escalate">Leo thang</option><option value="slow">Chậm lại, đào sâu cảm xúc</option></select>
+<label for="hintFormat" style="margin-top:8px">Độ dài & cách viết gợi ý</label><select id="hintFormat"><option value="detail">Chi tiết (400–600 từ)</option><option value="beats">Gọn theo nhịp + điểm kết chương (150–260 từ)</option></select><button type="button" id="regenHintBtn" style="margin-top:6px">✨ Tạo lại gợi ý chương sau</button>
 <button type="button" id="rewriteHintBtn" style="margin-top:6px" title="Gõ ý tưởng của bạn (ngắn gọn cũng được) vào ô Gợi ý chương sau bên dưới rồi bấm nút này: AI sẽ viết lại thành gợi ý đầy đủ bám đúng ý bạn.">✍️ Viết lại gợi ý theo ý tôi</button>
 <button type="button" id="undoHintBtn" style="margin-top:6px" title="Quay lại nội dung ô Gợi ý trước lần viết lại gần nhất.">↩ Khôi phục</button>
 <div class="hint" style="margin-top:4px">Mẹo: gõ ý tưởng của bạn vào ô "Gợi ý chương sau" bên dưới → bấm "Viết lại gợi ý theo ý tôi".</div></div>
-<div class="field"><label>Gợi ý chương sau <span class="hint">(AI phải bám các chi tiết bạn ghi; không tự mở tuyến mới · 400–600 từ, hoặc 150–260 từ nếu chọn kiểu Gọn)</span></label><textarea id="nextChapterHint" rows="10" placeholder="VD: Chương sau nên hé lộ thân phận của X; chưa cần đưa Y quay lại."></textarea></div>
+<div class="field"><label for="nextChapterHint">Gợi ý chương sau <span class="hint">(AI phải bám các chi tiết bạn ghi; không tự mở tuyến mới · 400–600 từ, hoặc 150–260 từ nếu chọn kiểu Gọn)</span></label><textarea id="nextChapterHint" rows="10" placeholder="VD: Chương sau nên hé lộ thân phận của X; chưa cần đưa Y quay lại."></textarea></div>
 <div id="nextHintOptionsBox"></div>
 </div>
 </div><div class="section tone-green settings-only-section" data-column="settings" data-section="">
@@ -472,7 +472,7 @@
 <label style="font-size:12px;color:var(--ink-dim);display:block;margin:0 0 6px;" title="Chỉ chạy khi chấm nhanh thấy lỗi nặng hoặc cảnh báo Canon/continuity/Beat. Sửa → chấm lại → giữ bản tốt hơn. Vẫn là bản nháp: không hậu kỳ, không ghi Canon."><input type="checkbox" id="bgAutoFixQuick" checked> 🛠 Tự sửa sau chấm nhanh (nếu có lỗi; giữ bản tốt hơn)</label>
 <button class="btn btn-teal" id="bgWriteBtn" title="Chạy hậu kỳ trên server; có thể tắt máy">☁ Chạy hậu kỳ server (tắt máy được)</button>
 <div id="bgJobStatus" style="font-size:12px;color:var(--ink-dim);margin-top:6px;display:none;"></div>
-<div class="field"><label>Chế độ viết lại</label>
+<div class="field"><label for="regenModeSelect">Chế độ viết lại</label>
 <select id="regenModeSelect">
 <option value="full">Viết lại toàn bộ</option>
 <option value="continuity">Sửa continuity</option>
@@ -482,16 +482,16 @@
 <option value="pacing">Cải thiện nhịp</option>
 </select>
 </div>
-<div class="field"><label>Độ dài mục tiêu (từ, đếm theo âm tiết)</label><input id="minWordsInput" max="12000" min="500" step="100" type="number" value="5000"/><div class="hint">Nếu không đặt min/max bên dưới, app giữ tương thích: mục tiêu ±500 từ, hard cap +600.</div></div>
-<div class="field"><label>Khoảng chấp nhận min/max (từ)</label><div class="row2"><input id="chapterWordMinInput" max="12000" min="300" placeholder="Tối thiểu" type="number"/><input id="chapterWordMaxInput" max="12000" min="300" placeholder="Tối đa" type="number"/></div><div class="hint">Để trống cả hai để dùng giới hạn mặc định. Khi đặt, chương được mở rộng/rút gọn trong khoảng này; giới hạn lưu riêng theo truyện.</div></div>
-<div class="field"><label>Auto-continue tối đa</label><input id="autoContinueMaxInput" max="8" min="0" type="number" value="4"/></div>
+<div class="field"><label for="minWordsInput">Độ dài mục tiêu (từ, đếm theo âm tiết)</label><input id="minWordsInput" max="12000" min="500" step="100" type="number" value="5000"/><div class="hint">Nếu không đặt min/max bên dưới, app giữ tương thích: mục tiêu ±500 từ, hard cap +600.</div></div>
+<div class="field"><label for="chapterWordMinInput">Khoảng chấp nhận min/max (từ)</label><div class="row2"><input id="chapterWordMinInput" max="12000" min="300" placeholder="Tối thiểu" type="number"/><input id="chapterWordMaxInput" max="12000" min="300" placeholder="Tối đa" type="number"/></div><div class="hint">Để trống cả hai để dùng giới hạn mặc định. Khi đặt, chương được mở rộng/rút gọn trong khoảng này; giới hạn lưu riêng theo truyện.</div></div>
+<div class="field"><label for="autoContinueMaxInput">Auto-continue tối đa</label><input id="autoContinueMaxInput" max="8" min="0" type="number" value="4"/></div>
 <div class="field"><label><input type="checkbox" id="nextHintOptionsChk" checked/> Gợi ý chương sau theo nhóm (SPICE / PLOT / TENSION)</label><div class="hint">Sau hậu kỳ, thêm một lệnh gọi AI nhỏ để đưa ra 4–5 hướng gợi ý có gắn nhóm, hiện dưới ô gợi ý. SPICE chỉ xuất hiện khi chế độ 18+ bật và nhân vật đã có tiếp xúc thân mật ở các chương gần đây. Tắt để tiết kiệm một lượt gọi mỗi chương.</div></div>
 <div class="field"><label><input type="checkbox" id="spiceAlwaysChk" checked/> Luôn cho phép gợi ý 18+ (SPICE), không xét giai đoạn quan hệ</label><div class="hint">Bật: gợi ý chương sau có thể có hướng 18+ ngay từ chương đầu, mức 1–4 tự do, gợi ý dài 100–180 từ. Vẫn loại nhân vật dưới 18 tuổi, đã chết và nhân vật chính; vẫn giữ yêu cầu người trưởng thành và đồng thuận. Tắt: quay lại cổng cũ (cần đã có tiếp xúc thân mật).</div></div>
 <div class="field"><label for="plotDensitySel">Mật độ tình tiết</label><select id="plotDensitySel"><option value="tight">Chặt — không tự thêm gì ngoài yêu cầu</option><option value="medium" selected>Vừa — thêm tối đa 2 beat phụ, 1 nhân vật phụ, 1 mầm tuyến phụ</option><option value="dense">Dày — tối đa 3 beat phụ, 2 nhân vật phụ, 2 mầm tuyến phụ</option></select><div class="hint">Cho phép AI thêm tình tiết/nhân vật phụ/địa điểm mới trong hạn mức, gắn vào mục tiêu chính. Không bao giờ được đổi Canon, mục tiêu chính hay bỏ beat bắt buộc của Outline.</div></div>
 <div class="field"><label for="hotSceneLengthSel">Độ dài cảnh nóng</label><select id="hotSceneLengthSel"><option value="standard">Chuẩn — như trước</option><option value="long" selected>Dài — ngân sách ×2,0, được vượt mục tiêu ~30% nếu còn nội dung mới</option><option value="xlong">Rất dài — ngân sách ×2,4, được vượt ~40%</option></select><div class="hint">Sàn tối thiểu 2000 từ cho cảnh nóng chính KHÔNG đổi. Mức này chỉ nới phần chia ngân sách và trần token; tổng chương vẫn theo giới hạn từ của chương.</div></div>
 <div class="field"><label><input type="checkbox" id="requireTargetWordsChk"/> Bắt buộc đạt mục tiêu số từ</label><div class="hint">Tắt (mặc định): chương chỉ cần đạt số tối thiểu (mục tiêu − 500, hoặc min riêng bạn đặt) để COMPLETE; chưa đạt mục tiêu chỉ cảnh báo. Bật: phải đạt đủ mục tiêu mới COMPLETE.</div></div>
-<div class="field"><label>Giới hạn token hậu kỳ (đầu ra)</label><input id="postMaxTokensInput" max="16000" min="4000" step="500" type="number" placeholder="7800"/><div class="hint">Để trống = 7800. DeepSeek V3 cho tối đa 16.384 — đặt 12000 để ít bị cắt JSON hậu kỳ. Nếu provider từ chối, app tự hạ về 7800.</div></div>
-<div class="field"><label>🎨 Mức độ miêu tả</label>
+<div class="field"><label for="postMaxTokensInput">Giới hạn token hậu kỳ (đầu ra)</label><input id="postMaxTokensInput" max="16000" min="4000" step="500" type="number" placeholder="7800"/><div class="hint">Để trống = 7800. DeepSeek V3 cho tối đa 16.384 — đặt 12000 để ít bị cắt JSON hậu kỳ. Nếu provider từ chối, app tự hạ về 7800.</div></div>
+<div class="field"><label for="descriptionLevelSelect">🎨 Mức độ miêu tả</label>
 <select id="descriptionLevelSelect">
 <option value="light">Nhẹ (đủ hiểu)</option>
 <option selected="" value="balanced">Cân bằng</option>
@@ -518,7 +518,7 @@
 <div class="toggle-row"><span>⚡ Parallel post-process</span><label class="switch"><input checked="" id="parallelToggle" type="checkbox"/><span class="slider-tg"></span></label></div>
 <div class="toggle-row"><span>🎯 Checkpoints tự động</span><label class="switch"><input checked="" id="checkpointToggle" type="checkbox"/><span class="slider-tg"></span></label></div>
 <div class="toggle-row"><span>Tự động tạo</span><label class="switch"><input id="autoToggle" type="checkbox"/><span class="slider-tg"></span></label></div>
-<div class="field"><label>Khoảng cách (s)</label><input id="autoIntervalInput" min="30" step="10" type="number" value="180"/></div>
+<div class="field"><label for="autoIntervalInput">Khoảng cách (s)</label><input id="autoIntervalInput" min="30" step="10" type="number" value="180"/></div>
 </div>
 </div><div class="section tone-plain writer-only-section" data-column="writer" data-section="">
 <div class="section-head" data-toggle=""><span>6. Quản Lý Dữ Liệu</span><span class="chev">▾</span></div>
@@ -656,8 +656,8 @@
 </div>
 </div>
 <div class="floating-rewrite" id="floatingRewrite">✨ Viết lại đoạn này</div>
-<script src="app/client.js?v=14.9.5"></script>
+<script src="app/client.js?v=14.10.0"></script>
 <script src="app/features.js"></script>
-<script src="app/components.js?v=14.9.5"></script>
+<script src="app/components.js?v=14.10.0"></script>
 <script src="app/layered-memory.js"></script>
 </html>

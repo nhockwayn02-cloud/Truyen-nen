@@ -45,7 +45,7 @@
       md: { name: "Markdown song ngữ (đọc/in)", ext: "md", mime: "text/markdown", make: () => K.componentsToMarkdown(items, { mode: "both" }) },
       vi: { name: "Chỉ bản tiếng Việt (dán vào nơi khác)", ext: "txt", mime: "text/plain", make: () => K.componentsToMarkdown(items, { mode: "vi" }) } };
     let fmt = "json";
-    bx.innerHTML = '<div class="modal-close" id="exClose">×</div><h3 class="modal-title">⬇ Xuất ' + items.length + " Component" + (label ? " — " + esc(label) : "") + '</h3>'
+    bx.innerHTML = '<button type="button" class="modal-close" id="exClose" aria-label="Đóng">×</button><h3 class="modal-title">⬇ Xuất ' + items.length + " Component" + (label ? " — " + esc(label) : "") + '</h3>'
       + '<div class="field"><label>Định dạng</label><select id="exFmt">' + Object.keys(FORMATS).map(k => '<option value="' + k + '">' + FORMATS[k].name + "</option>").join("") + "</select></div>"
       + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;"><button class="btn btn-purple btn-sm" id="exDl">⬇ Tải file</button><button class="btn btn-ghost btn-sm" id="exShare">📤 Chia sẻ / Lưu vào Tệp</button><button class="btn btn-ghost btn-sm" id="exCopy">📋 Sao chép</button></div>'
       + '<div id="exMsg" class="hint"></div><textarea id="exText" readonly rows="12" style="width:100%;font-size:11.5px;"></textarea>'
@@ -110,7 +110,7 @@
   function draw() {
     if (!ui) return; const L = lib(), box = ui.box;
     const nReview = L.items.filter(c => c.validationStatus === "NEEDS_REVIEW" || c.validationStatus === "PENDING").length;
-    let h = '<div class="modal-close" id="cmpClose">×</div><h3 class="modal-title">📚 Thư viện Components</h3>';
+    let h = '<button type="button" class="modal-close" id="cmpClose" aria-label="Đóng">×</button><h3 class="modal-title">📚 Thư viện Components</h3>';
     h += '<div class="hint" style="margin-bottom:6px;">Component chỉ là chỉ thị hỗ trợ — KHÔNG ghi đè Canon/Memory/tuổi/sự kiện. Bản gốc tiếng Anh luôn giữ nguyên.</div>';
     h += '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px;">' + tabs.map(t => '<button class="btn btn-sm ' + (ui.tab === t[0] ? "btn-purple" : "btn-ghost") + '" data-cmp-tab="' + t[0] + '">' + t[1] + (t[0] === "review" && nReview ? " (" + nReview + ")" : "") + (t[0] === "items" ? " (" + L.items.length + ")" : "") + "</button>").join("") + "</div>";
     h += '<div style="margin-bottom:8px;"><button class="btn btn-purple btn-sm" id="cmpExportAll">⬇ Xuất tất cả (' + L.items.length + ')</button></div><div id="cmpBody"></div>'; box.innerHTML = h;
@@ -293,7 +293,7 @@
 
   /* --- Danh sách + chi tiết --- */
   function drawList(body, items, emptyMsg) {
-    if (!items.length) { body.innerHTML = '<div class="empty-note">' + emptyMsg + "</div>"; return; }
+    if (!items.length) { body.innerHTML = '<div class="empty-note">' + esc(emptyMsg) + "</div>"; return; }
     const untranslated = items.filter(c => !c.translatedContent && c.originalLanguage !== "vi" && c.validationStatus !== "BLOCKED");
     const nSel = items.filter(c => ui.sel.has(c.id)).length;
     body.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;"><button class="btn btn-ghost btn-sm" id="lsAll">☑ Chọn tất cả</button><button class="btn btn-ghost btn-sm" id="lsNone">☐ Bỏ chọn</button><button class="btn btn-purple btn-sm" id="lsExport">⬇ Xuất mục đã chọn (' + nSel + ")</button>"

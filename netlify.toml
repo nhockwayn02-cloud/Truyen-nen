@@ -100,6 +100,12 @@
   force = true
 
 [[redirects]]
+  from = "/plan_memory6.md"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
   from = "/plan.md"
   to = "/404.html"
   status = 404

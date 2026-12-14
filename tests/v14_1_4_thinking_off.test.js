@@ -3,7 +3,7 @@ const fs=require('fs'),vm=require('vm'),path=require('path'),assert=require('ass
 const src=fs.readFileSync(path.join(__dirname,'../netlify/functions/write-chapter-background.js'),'utf8');
 const mod={exports:{}};const bodies=[];let rejectThinking=false;
 const sandbox={module:mod,exports:mod.exports,console,process,Buffer,setTimeout,clearTimeout,URL,AbortController,TextDecoder,TextEncoder,
-  require:n=>(n==='@netlify/blobs'?{getStore(){},connectLambda(){}}:require(n)),
+  require:n=>(n==='@netlify/blobs'?{getStore(){},connectLambda(){}}:n==='../../lib/security'?require('../lib/security'):require(n)),   /* V14.9.11: shim ánh xạ lib/security (đường dẫn tương đối khác khi nạp bằng vm) */
   fetch:async(url,opt)=>{ const b=JSON.parse(opt.body); bodies.push(b);
     if(rejectThinking&&b.thinking) return {ok:false,status:400,text:async()=>'unknown field thinking'};
     return {ok:true,status:200,headers:{get:()=>'application/json'},json:async()=>({choices:[{message:{content:'{}'},finish_reason:'stop'}]})}; }};

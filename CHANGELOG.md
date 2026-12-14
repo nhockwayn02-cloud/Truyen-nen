@@ -1,5 +1,63 @@
 # CHANGELOG — Xưởng Truyện AI
 
+## [V14.10.0] — Professional · Reliability Edition
+Chi tiết đầy đủ: `CHANGELOG_V14.10.0.md`. Tóm tắt: invariant COMPLETE + state machine, CostGuard reservation, checkpoint an toàn, bảo vệ dữ liệu, token Bearer, CORS dùng chung, strict fail-closed, định tuyến model dùng chung, Components/Memory/UI.
+
+## [V14.9.12] — Runner V2 + Security V2 (ghim IP) + Live Test V2 + đánh giá Components
+**Regression Runner V2 (`tests/run-all.js` + `tests/lib/runner.js`):** 4 trạng thái PASS/FAIL/SKIP/BLOCKED; E2E tùy chọn thiếu Playwright/Chromium/python = SKIP, suite bắt buộc = BLOCKED (kèm lệnh cài), lỗi thật = FAIL (môi trường được DÒ trước, không đoán bằng regex trên output nên không nuốt lỗi thật); timeout riêng từng suite + kill cả cây tiến trình (timeout = FAIL, reason TIMEOUT); log suite đang chạy; thời lượng; báo cáo JSON + văn bản trong `tests/reports/`; KHÔNG báo "100% PASS" khi còn SKIP/BLOCKED; cờ `--strict`, `--require-e2e`, `--timeout=<s>`.
+**Security V2 (`lib/security.js`, worker, create-job):** `pinnedFetch` — kết nối GHIM IP bằng `https.request` của Node (không thêm dependency): `lookup` chỉ trả IP đã xác minh công khai, Host + SNI giữ hostname, chứng chỉ TLS xác minh theo hostname, không thể tắt `rejectUnauthorized`. `secureFetch` dùng nó mặc định ở production (worker không còn tiêm fetch trừ khi `ALLOW_INSECURE_ENDPOINT=1` hợp lệ); kill-switch `ENDPOINT_PIN_IP=0`. Strict mode BỎ QUA `ALLOW_INSECURE_ENDPOINT`. `securityAudit` kiểm `ALLOWED_ORIGIN` hợp lệ. **Chưa kiểm chứng trên runtime Netlify thật; khi DNS không xác minh được ở chế độ không-strict vẫn dùng fetch thường (có test chứng minh giới hạn).**
+**Live Test V2 (`scripts/live-test-v2.js`, `scripts/lib/*`):** 3 cấp prompt / pipeline / continuity (không gọi prompt-level là E2E); chạy handler THẬT của worker, chuỗi ≥3 chương mang trạng thái chương N→N+1; 12 assertion liên tục CT-01…CT-12 (mã, chương/scene, trước/sau, mức độ, PASS/FAIL); kịch bản resume; Components off/auto/on; CostGuard (`--max-usd/--max-requests/--max-input-tokens/--max-output-tokens/--max-chapters/--max-scenes`) kiểm TRƯỚC mỗi request qua proxy đo cục bộ, ghi usage thực, ACTUAL/ESTIMATED/UNKNOWN; DRY-RUN mặc định. Phần client (hợp nhất chương, cập nhật Memory/Canon) là MÔ PHỎNG và được ghi rõ trong báo cáo.
+**Components:** `scripts/components-eval.js` đo offline 12 kiểu cảnh × 2 chương; KHÔNG đổi ngân sách/không thêm CMP-5. Giới hạn đã biết: sàn thân 200 token + header làm ngân sách < ~660 không đạt đúng 50% khi viết tiếp; rule không có thẻ khớp (không alwaysOn) không bao giờ được chọn.
+**Test mới:** `v14_9_12_runner_v2` (9), `v14_9_12_pinning_strict` (17), `v14_9_12_live_test_v2` (17), `v14_9_12_components_eval` (7). Test cũ: không sửa assertion nào.
+Mock/cục bộ. Chưa kiểm model thật, Netlify thật, DNS thật, Safari thật.
+
+## [V14.9.11] — Security hardening + Components budget + Live Test script
+**Bảo mật (SEC-1..7, `lib/security.js`, worker, create-job):**
+- Worker TỰ xác minh endpoint ở MỖI lượt gọi model (`secureFetch`): https, không nội bộ, DNS mọi địa chỉ, `redirect:manual` (≤3 hop, kiểm lại từng hop, redirect khác origin bị chặn — không gửi Authorization/body sang nơi khác), giới hạn phản hồi (4 MB không-stream, 16 MB stream, 1 MB thân lỗi). Thiếu module bảo mật → fail-closed.
+- Kiểm tra địa chỉ bằng parse IP thật: IPv4 + IPv6, IPv4-mapped/compatible, NAT64, 6to4, Teredo, ULA, link-local, site-local, multicast, tài liệu, benchmark; chuẩn hoá hostname (`localhost.`). Sửa `https://localhost./`.
+- `STRICT_ENDPOINT_SECURITY=1` (tự bật khi `REQUIRE_HARDENED_SECURITY=1`): DNS lỗi/timeout/rỗng → TỪ CHỐI. **Mặc định giữ fail-open** để không làm hỏng endpoint hợp lệ khi DNS chập chờn. `ALLOWED_API_PORTS` (tuỳ chọn) giới hạn cổng.
+- **Hạn chế còn lại (không che giấu):** chưa pin IP lúc kết nối (cần `undici`/`https.request` với `lookup`, chưa thể thử ở đây). Kiểm tra DNS ngay trước fetch giảm nhưng KHÔNG loại bỏ hoàn toàn DNS-rebinding. Biện pháp mạnh nhất hiện có: đặt `ALLOWED_API_HOSTS`.
+**Components (CMP-1..4):** ngân sách tính cả tiêu đề khối; Component ghim không còn vượt ngân sách (trần ghim 60%); lượt viết tiếp/Hot Finish/top-up dùng 50% ngân sách; luân phiên nhẹ (Component không phải rule/ghim dùng ở 2 scene liền trước thì nghỉ ở scene thứ 3 cùng chương). **Thay đổi hành vi có chủ đích.** Chưa làm: trần theo tổng độ dài prompt (CMP-5, chỉ có cảnh báo H-3).
+**Live Test:** `scripts/live-test.js` (chạy trên máy bạn; mặc định dry-run; cần `--confirm-cost` + `LIVE_TEST_API_KEY`; OFF vs AUTO; số từ thực tế; token/chi phí chỉ khi provider trả usage). KHÔNG đã chạy với model thật.
+**Test:** `v14_9_11_ssrf_security` (14), `v14_9_11_components_budget` (10), `v14_9_11_live_test_script` (7), `e2e_import_backup_v1498` (9, thêm khứ hồi xuất/nhập). **Thay đổi test cũ (công khai):** (1) `run-all.js` đặt `ALLOW_INSECURE_ENDPOINT=1` cho các suite cũ dùng endpoint giả `http://mock/...` (trừ các suite kiểm bảo mật); chạy trực tiếp `node tests/<file>` các suite worker cũ cần đặt biến này; (2) `v14_1_4_thinking_off` và `v14_5_2_plan_thinking`: shim `require` ánh xạ `../../lib/security`. Không sửa assertion nào.
+Mock/tĩnh. Chưa kiểm model thật, Netlify thật, DNS thật, Safari thật.
+
+## [V14.9.10] — Xử lý nốt các mục audit còn mở
+- **S-3:** `create-job` kiểm tra thêm DNS: host công khai nhưng phân giải ra IP nội bộ (127.x, 10.x, 169.254.x, 192.168.x, ::1, ::ffff:…) bị chặn (`checkResolvedPublic`, hạn 2 s). Lỗi/timeout DNS **không** chặn (fail-open, tránh làm hỏng nhà cung cấp hợp lệ). **Hạn chế còn lại:** không chống DNS-rebinding giữa lúc kiểm và lúc worker gọi; `ALLOW_INSECURE_ENDPOINT=1` bỏ qua kiểm tra.
+- **H-3:** thêm cảnh báo (KHÔNG cắt prompt) khi prompt >100k token ước tính (client `callAI`, worker `callWithRetry`). Chưa có giới hạn tổng độ dài prompt; lý do không tự cắt: cắt tuỳ tiện có thể làm mất Canon/Memory.
+- **H-2:** tạo lại gợi ý chương sau thất bại không còn xoá bộ gợi ý hợp lệ cũ của đúng chương đó.
+- **P-1:** theo dõi job nền: sau 5 lần lỗi mạng liên tiếp hiện cảnh báo "Mất kết nối…" (job vẫn chạy, app tiếp tục thử); đếm lại từ 0 khi có phản hồi.
+- **X-1:** `drawList` (Components) escape `emptyMsg`.
+- **S-1/S-2:** không đổi mã — đã có cảnh báo (`securityAudit`/`bgWarnText`); cần đặt JOB_SECRET, APP_PASSCODE, ALLOWED_ORIGIN trên Netlify.
+- Test: `v14_9_10_remaining_audit` (10 ca; DNS là hàm giả, H-2/P-1/X-1 kiểm tĩnh). **Mock/tĩnh**, chưa thử trên mạng/Netlify/Safari thật.
+
+## [V14.9.9] — C-1: Component cũng vào prompt viết tiếp
+- Trước đây chỉ prompt viết scene (`buildAdaptiveSceneWritePrompt`) nhận khối Component; prompt **viết tiếp**, **Hot Finish** và **top-up** thì không. Nay cả ba chèn cùng khối Component (cùng bộ chọn tự động, cùng ngân sách token, cùng header "ưu tiên THẤP hơn Canon/Memory/World Bible"), đặt TRƯỚC đoạn văn hiện có.
+- Caller trong `shared/core.js` (client + worker dùng chung) truyền thêm `state`/`chapterNumber` (top-up thêm `scene` = scene cuối). Không state/không scene/thư viện rỗng hoặc lỗi → prompt y như cũ.
+- **Không đổi:** prompt salvage (khôi phục lỗi sinh văn, cố ý ngắn); đường "mở rộng chương" thủ công ở client (~12747, không có scene) vẫn không chèn Component.
+- **Tác động:** mỗi lượt viết tiếp/Hot Finish/top-up có thể thêm tối đa một ngân sách Component (`componentTokenBudget`) vào prompt; truyện dùng nhiều lượt viết tiếp sẽ tốn thêm token. Chưa đo trên model thật.
+- Test: `v14_9_9_components_continuation` (8 ca). **Mock**, chưa kiểm bằng model thật.
+
+## [V14.9.8] — Vá lỗi từ audit V14.9.7 (Phase 2, từng lỗi độc lập)
+- **R-1 (Cao):** nạp file "Xuất backup" (V10.2: `StoryMetaData` + `ChapterData`) bằng nút "Tải JSON" trước đây tạo truyện **0 chương**; nay giải nén bằng `hydrateFromRecord`. Đã tái hiện: trước vá 0 chương, sau vá đủ chương.
+- **R-2 (Trung bình):** nạp file không còn xoá API key hiện tại khi file có `apiKey` rỗng, và không đổi `apiEndpoint` đang dùng sang địa chỉ khác trong file. **Thay đổi hành vi có chủ đích:** muốn đổi endpoint phải sửa trong Cài đặt, không qua nhập file. Key không rỗng trong file vẫn được áp.
+- **B-1:** `netlify.toml` chặn `/plan_memory6.md` (trước đó công khai).
+- **W-1:** `countWords` (shared/core.js, đã sync client + worker) bỏ token chỉ gồm dấu câu ("—", "…" đứng riêng). Chương nhiều thoại đếm thấp hơn trước vài %. Không đổi ngưỡng.
+- **R-4:** không đọc `.text` của chương cuối khi chưa có chương nào.
+- **Không vá (có chủ đích):** S-1/S-2 đã có cảnh báo trong `securityAudit` (chỉ là cấu hình mặc định, cần đặt biến môi trường); S-3, X-1 (caller chỉ truyền chuỗi literal), P-1, C-1 (chờ xác nhận ý định thiết kế).
+- Test: `v14_9_8_audit_patches` (7 ca, tĩnh), `e2e_import_backup_v1498.py` (7 ca, Chromium iPhone 390px, mock). **Mock/tĩnh**, chưa thử Safari/Netlify thật.
+
+## [V14.9.7] — Dọn các điểm ghi nhận ở V14.9.6
+- Liên kết thêm 5 nhãn với ô nhập (Story Clock, Mệnh lệnh chương tới, Kiểu gợi ý, Gợi ý chương sau, Khoảng min/max). Phần "chưa liên kết" còn lại chủ yếu là nhãn công tắc đã BỌC sẵn ô (đã hoạt động) và tiêu đề nhóm không có ô.
+- 10 nút đóng hộp thoại `.modal-close` đổi từ `<div>` sang `<button type="button" aria-label="Đóng">` (CSS giữ nguyên diện mạo).
+- 15 chuỗi trạng thái đang tải ("Đang …", "⏳ …") dùng "…". **Không** đổi các "..." trong prompt/ví dụ định dạng (vd "Ch12: ...") vì có test và logic dựa vào chúng; ~165 "..." còn lại là ví dụ/placeholder.
+- Test: `v14_9_7_ui_cleanup` (5 ca, tĩnh). **Mock/tĩnh**, chưa thử trên Safari thật.
+
+## [V14.9.6] — Rà giao diện bằng skill web-design-guidelines (vercel-labs/agent-skills)
+- Rà `index.html` + `app/app.css` theo bộ quy tắc Web Interface Guidelines. **Đã sửa (nhỏ, an toàn):** liên kết 27 nhãn với ô nhập bằng `for=` (bấm nhãn là chọn ô; tổng 38 nhãn đã liên kết); `aria-label` + `type="button"` cho nút 👁 ; `:focus-visible` cho nút/liên kết; `prefers-reduced-motion`; `touch-action: manipulation`; `overscroll-behavior: contain` cho hộp thoại.
+- **Chưa sửa, chỉ ghi nhận:** ~42 nhãn còn lại chưa liên kết (cấu trúc khác, cần xem từng cái); ~58 chuỗi "..." trong client.js nên là "…"; `.modal-close` là span bấm được (nên là button); chỉ 1 `aria-live`; ô nhập `outline:none` thay bằng đổi màu viền (chấp nhận được theo quy tắc).
+- Test: `v14_9_6_ui_guidelines` (5 ca, tĩnh). Chạy lại toàn bộ bộ e2e iPhone. **Mock/tĩnh**, chưa kiểm trên Safari thật.
+
 ## [V14.9.5] — Gợi ý chương sau: bỏ cổng giai đoạn SPICE, gợi ý dài hơn, PLOT/TENSION sắc hơn
 - **Công tắc mới "Luôn cho phép gợi ý 18+" (mặc định BẬT):** bỏ điều kiện "đã có tiếp xúc thân mật + giai đoạn ≥ 2". Gợi ý SPICE có thể xuất hiện từ chương đầu, level 1–4 tự do (bỏ giới hạn "level ≤ giai đoạn"). Vẫn loại: nhân vật dưới 18 tuổi, đã chết, nhân vật chính. Tắt công tắc = quay lại cổng cũ nguyên văn.
 - **Gợi ý dài hơn:** hướng 100–180 từ (cảnh, địa điểm, diễn biến, hệ quả) thay vì 40–90 từ; cho phép gợi ý tối đa 1 nhân vật phụ mới (thay vì cấm tuyệt đối); dòng NEXT HINT của hậu kỳ nới theo mức Mật độ tình tiết.

@@ -1,4 +1,6 @@
 const { getStore, connectLambda } = require("@netlify/blobs");
+let _cors; try { _cors = require("../../lib/cors"); } catch (_) { _cors = { headers: () => ({ "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Authorization" }) }; }   // V14.10.0: không có helper ⇒ KHÔNG gửi Allow-Origin (fail-closed)
+let _evt = null;
 const crypto = require("crypto");
 
 function getJobStore(event) {
@@ -12,13 +14,19 @@ function getJobStore(event) {
 }
 function hashSecret(v){ return crypto.createHash("sha256").update(String(v||"")).digest("hex"); }
 function equalHash(a,b){ try{return crypto.timingSafeEqual(Buffer.from(a||""),Buffer.from(b||""));}catch(_){return false;} }
-function jsonResponse(statusCode,obj){return {statusCode,headers:{"Access-Control-Allow-Origin":process.env.ALLOWED_ORIGIN||"*","Access-Control-Allow-Methods":"GET, OPTIONS","Access-Control-Allow-Headers":"Content-Type, Authorization","Content-Type":"application/json"},body:JSON.stringify(obj)};}
+function jsonResponse(statusCode,obj){return {statusCode,headers:Object.assign({},_cors.headers(_evt,"GET, OPTIONS"),{"Content-Type":"application/json","Cache-Control":"no-store"}),body:JSON.stringify(obj)};}
 
 exports.handler = async (event) => {
+  _evt = event;
   if(event.httpMethod === "OPTIONS") return jsonResponse(204,{});
   if(event.httpMethod !== "GET") return jsonResponse(405,{error:"Method not allowed"});
   const jobId = event.queryStringParameters?.jobId;
-  const accessToken = event.queryStringParameters?.token || (event.headers?.authorization||"").replace(/^Bearer\s+/i,"");
+  /* V14.10.0 (P1-1): token job đi qua Authorization: Bearer. Token trong URL (query) là KIỂU CŨ, chỉ còn để tương thích client cũ;
+     REQUIRE_HARDENED_SECURITY=1 hoặc REJECT_QUERY_TOKEN=1 ⇒ TỪ CHỐI (token trong URL lọt vào log/Referer/lịch sử). Kế hoạch loại bỏ: V14.11 bỏ hẳn nhánh query. */
+  const _h = event.headers || {}, _bearer = String(_h.authorization || _h.Authorization || "").replace(/^Bearer\s+/i, "");
+  const _q = event.queryStringParameters?.token || "";
+  if (_q && !_bearer && (process.env.REJECT_QUERY_TOKEN === "1" || process.env.REQUIRE_HARDENED_SECURITY === "1")) return jsonResponse(400, { error: "Token job phải gửi qua header Authorization: Bearer (query string bị từ chối)." });
+  const accessToken = _bearer || _q;
   if(!jobId) return jsonResponse(400,{error:"Missing jobId"});
   try{
     const store=getJobStore(event);
@@ -46,6 +54,7 @@ exports.handler = async (event) => {
       resumeCheckpoint:(job.resumeCheckpoint && (job.status==="failed"||job.status==="completed"||(job.status==="running" && Date.now()-(Number(job.updatedAt)||0)>240000)))?job.resumeCheckpoint:null, // V14.8.3: chỉ trả khi job đã dừng/hết hạn
 
       qualityGateFailed:!!job.qualityGateFailed,
+      phase:job.phase||null, chapterState:job.chapterState||null, completionVerified:job.completionVerified===true, completionState:job.completionState||null, pausedReason:job.pausedReason||null, budgetReport:job.budgetReport||null,   // V14.10.0
       draftOnly:!!job.draftOnly,
       postProcessStatus:job.postProcessStatus||null,
       postProcessError:job.postProcessError||null,
