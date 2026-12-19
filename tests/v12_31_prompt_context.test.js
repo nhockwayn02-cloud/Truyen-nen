@@ -34,6 +34,7 @@ function makeContext(state) {
     currentOutline: () => null,
     characterCardsForPromptV102: () => '',
     relevantCharacters: () => [],
+    clipRulesBlock: (() => { const c = {}; vm.createContext(c); vm.runInContext(require('fs').readFileSync(require('path').join(__dirname, '../shared/core.js'), 'utf8') + '\n;this.f=clipRulesBlock;', c); return c.f; })(), // V14.10.1: hàm dùng chung từ shared/core.js
     cultivationSystemBlock: () => '',   // V14.1: khối hệ thống tu luyện (shared/core.js)
     characterSummaryForPrompt: () => '',
     matureFocusPrompt: () => '',

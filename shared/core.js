@@ -846,6 +846,7 @@ function outlineGateCheck(st, n, text, names) {
   if (st.outlineBeatGate === "strict" && cov.total >= 2 && cov.missing.length >= Math.max(1, Math.ceil(cov.total * 0.4))) out.hard.push(msg); else out.warn.push(msg);
   return out;
 }
+const PLAN_LOCATION_RULE = 'QUY TẮC ĐỊA ĐIỂM (khi lập `location` cho từng scene): (1) Nếu Outline, Mệnh lệnh hoặc Gợi ý của người dùng nêu địa điểm cho một phần của chương (ví dụ "ở nhà nhân vật X", "chuyển sang quán/xe/khách sạn…"), scene tương ứng PHẢI đặt `location` đúng nơi đó và các beat diễn ra tại đó — kể cả khi khác địa điểm của Arc hay của đoạn kết chương trước. (2) Arc và đoạn kết chương trước chỉ để nối mạch, KHÔNG khóa địa điểm; được chuyển địa điểm giữa các scene bằng cầu nối ngắn (đi đường, mở cửa, thời gian trôi) ở đầu scene mới. (3) Nếu người dùng không nêu địa điểm, chọn nơi hợp diễn biến, không mặc định lặp địa điểm chương trước. (4) Địa điểm người dùng nêu là hợp lệ, không phải "tuyến/địa điểm mới không liên quan".';
 function buildAdaptiveScenePlanPrompt(o) {
   const limits = adaptiveChapterWordLimits(o.state || {});
   return [
@@ -864,9 +865,11 @@ function buildAdaptiveScenePlanPrompt(o) {
     'Bối cảnh/canon:\n' + String(o.context || '').slice(0, 18000),
     o.recent ? 'Đoạn gần nhất:\n' + String(o.recent).slice(-5000) : '',
     o.directive ? 'Mệnh lệnh người dùng:\n' + String(o.directive).slice(0, 6000) : '',
-    o.hint ? 'Gợi ý chương sau (THAM KHẢO — THẤP HƠN Outline; phần nào trái Outline thì BỎ):\n' + String(o.hint).slice(0, 2500) : '',
+    o.hint ? 'Gợi ý chương sau (do người dùng viết — THẤP HƠN Outline về SỰ KIỆN; phần nào trái Outline thì BỎ. Nhưng ĐỊA ĐIỂM/bối cảnh nêu ở đây là BẮT BUỘC khi Outline không ghi địa điểm khác — xem QUY TẮC ĐỊA ĐIỂM bên dưới):\n' + String(o.hint).slice(0, 2500) : '',
+    /* V14.10.2: địa điểm người dùng nêu phải thắng Arc và đoạn kết chương trước (trước đây Arc "ARC/OUTLINE LOCK" + openingContinuity kéo mọi scene về chỗ cũ). */
+    PLAN_LOCATION_RULE,
     'THỨ TỰ ƯU TIÊN KHI MÂU THUẪN: (1) Outline chương + checklist beat ngay bên dưới; (2) mệnh lệnh người dùng; (3) gợi ý chương sau; (4) bối cảnh/đoạn gần nhất. Bối cảnh, đoạn gần nhất và gợi ý chỉ dùng để nối mạch; KHÔNG được thay sự kiện, thứ tự hay kết quả mà Outline đã giao cho chương này. MỌI sự kiện chính của Outline PHẢI có mặt và được viết ĐẦY ĐỦ trong chính chương này (không bỏ, không rút thành tóm tắt, không dời sang chương sau). Các quy tắc chung (yếu tố mới, xung đột, thất bại/phản đòn, bước tiến…) nên được đưa vào BÊN TRONG hoặc xen kẽ sự kiện Outline; vẫn được thêm chi tiết/tình tiết phụ, miễn là không chiếm chỗ hay làm thiếu sự kiện chính. THREADS/FORESHADOWING chỉ là bối cảnh tham khảo, không bắt buộc tiến triển.',
-    o.arcProgress ? 'ARC/OUTLINE LOCK — chương này bắt buộc đi đúng hướng sau, không được mở tuyến thay thế:\n' + String(o.arcProgress).replace(/\s+/g, ' ').slice(0, 2600) : '',
+    o.arcProgress ? 'ARC/OUTLINE LOCK — chương này bắt buộc đi đúng hướng sau, không được mở tuyến thay thế (khóa SỰ KIỆN/HƯỚNG ĐI, KHÔNG khóa địa điểm — địa điểm theo QUY TẮC ĐỊA ĐIỂM):\n' + String(o.arcProgress).replace(/\s+/g, ' ').slice(0, 2600) : '',
     o.requiredBeats ? 'REQUIRED BEAT CHECKLIST — PHẢI PHÂN BỔ VÀO SCENE, KHÔNG ĐƯỢC BỎ SÓT:\n' + String(o.requiredBeats).slice(0, 1800) : '',
     Array.isArray(o.outlineItems) && o.outlineItems.length ? ('OUTLINE ĐÁNH SỐ — kế hoạch PHẢI bám sát. Mỗi scene khai báo thêm trường "outlineItems":[số thứ tự các mục nó THỰC HIỆN]. Quy tắc: (1) mọi mục từ 1 đến ' + o.outlineItems.length + ' phải được ĐÚNG MỘT scene thực hiện; (2) các mục theo ĐÚNG thứ tự, không đảo; (3) mỗi scene thực hiện 1–3 mục LIỀN KỀ (có thể gom hoặc tách cảnh để hợp nhịp); (4) tối đa 1 scene nối/chuyển không có mục mới (outlineItems:[]); (5) beats và mustChange của scene lấy từ chính các mục đó, không đổi kết quả; (6) mustChange phải nêu KẾT QUẢ quan sát được khi cảnh xong (dạng "xong khi …": ai làm gì, điều gì thay đổi), vì từng mục sẽ được kiểm tra bằng câu trích dẫn từ văn bản:\n' + o.outlineItems.map((t, i) => (i + 1) + '. ' + String(t).slice(0, 240)).join('\n') + (o.outlineMeta && (o.outlineMeta.resistance || o.outlineMeta.consequence || o.outlineMeta.hook) ? '\nGhi chú kết quả của chương: ' + [o.outlineMeta.resistance && 'Kháng cự: ' + o.outlineMeta.resistance, o.outlineMeta.consequence && 'Hậu quả: ' + o.outlineMeta.consequence, o.outlineMeta.hook && 'Móc kết (endingAnchor): ' + o.outlineMeta.hook].filter(Boolean).join(' | ') : '')) : ''
   ].filter(Boolean).join('\n\n');
@@ -1292,20 +1295,17 @@ function formatSceneNote(stats) {
 // V14.0.20: quality contract for Vietnamese-native fiction. Keep this shared so
 // normal writing, background writing and adaptive scenes do not drift stylistically.
 function vietnameseNovelWritingPrompt() {
+  /* V14.10.2: rút từ 12 xuống 8 ý (gộp các ý trùng) để giảm áp lực ràng buộc lên model; vẫn giữ mọi ý có test hợp đồng. */
   return [
     'CHẤT LƯỢNG VĂN XUÔI TIẾNG VIỆT:',
-    '- Viết như tác phẩm được sáng tác trực tiếp bằng tiếng Việt, không dịch từng chữ từ tiếng Anh/Trung; ưu tiên collocation và trật tự từ tự nhiên.',
-    '- Giữ POV, thì kể, xưng hô, địa vị xã hội, kiến thức và giọng riêng của từng nhân vật; không để mọi người nói cùng một giọng.',
-    '- Mỗi lượt thoại phải có mục đích: bộc lộ ý định, quan hệ, xung đột, cảm xúc hoặc thông tin cần thiết; không lặp lại nguyên văn điều phần kể đã nói.',
-    '- Tách người nói thành đoạn riêng; khi đổi người nói, đổi hành động trọng tâm hoặc đổi nhịp cảm xúc thì xuống đoạn. Ưu tiên đoạn ngắn-vừa dễ đọc trên điện thoại.',
-    '- Thể hiện cảm xúc bằng hành động, phản ứng cơ thể, lựa chọn và chi tiết quan sát được; tránh liên tục gọi tên cảm xúc hoặc dùng tính từ chung chung.',
-    '- Xen kẽ câu ngắn và câu dài có kiểm soát; không dồn quá nhiều mệnh đề, không mở liên tiếp nhiều câu bằng cùng một chủ ngữ/cấu trúc.',
-    '- Mỗi scene phải có điều nhân vật muốn, vật cản, một lựa chọn có giá phải trả và một thay đổi (quyền lực, hiểu biết, niềm tin, nguy hiểm hoặc quan hệ); không viết thành chuỗi sự kiện liệt kê.',
-    '- Thoại có ẩn ý: người nói né tránh, ngắt lời, nói lệch hoặc im lặng khi bị dồn; không giải thích cốt truyện hay cảm xúc thành lời thoại diễn thuyết.',
-    '- Chi tiết cảm giác phải cụ thể và riêng của cảnh (mùi, âm thanh, xúc giác, nhiệt độ, vật cản trong tay), không chỉ thị giác; không dùng sáo ngữ cảm giác có sẵn.',
-    '- Chậm nhịp ở khoảnh khắc nặng (phản bội, mất mát, thú nhận, thân mật, quyết định không đảo ngược) và để lại dư âm trước khi chuyển cảnh; nén nhịp ở phần chuyển tiếp.',
-    '- Kết cảnh bằng bước ngoặt, câu hỏi mở hoặc hậu quả đang tới; không kết bằng đoạn tóm tắt cảm xúc, bài học hay lời bình của người kể.',
-    '- Không recap đầu chương nếu không cần; không chèn nhãn ngày giờ, tiêu đề scene, metadata, lời giải thích hay ghi chú của AI vào văn xuôi.'
+    '- Viết như sáng tác trực tiếp bằng tiếng Việt, không dịch từng chữ. Giữ POV, xưng hô, địa vị và giọng riêng từng nhân vật.',
+    '- Mỗi lượt thoại có mục đích. Tách người nói thành đoạn riêng, ưu tiên đoạn ngắn-vừa dễ đọc trên điện thoại. Thoại có ẩn ý: né tránh, ngắt lời, nói lệch hoặc im lặng khi bị dồn; không giải thích cốt truyện hay cảm xúc thành lời thoại diễn thuyết.',
+    '- Thể hiện cảm xúc bằng hành động, phản ứng cơ thể và chi tiết quan sát được, không liên tục gọi tên cảm xúc; xen câu ngắn và câu dài, không mở liên tiếp nhiều câu bằng cùng chủ ngữ.',
+    '- Mỗi scene có điều nhân vật muốn, vật cản, một lựa chọn có giá phải trả và một thay đổi (quyền lực, hiểu biết, niềm tin, nguy hiểm hoặc quan hệ); không viết thành chuỗi sự kiện liệt kê.',
+    '- Chi tiết cảm giác cụ thể và riêng của cảnh, không chỉ thị giác (mùi, âm thanh, xúc giác, nhiệt độ); không dùng sáo ngữ có sẵn.',
+    '- Chậm nhịp ở khoảnh khắc nặng và để lại dư âm trước khi chuyển cảnh; nén nhịp ở phần chuyển tiếp.',
+    '- Kết cảnh bằng bước ngoặt, câu hỏi mở hoặc hậu quả đang tới; không kết bằng đoạn tóm tắt cảm xúc hay lời bình của người kể.',
+    '- Không recap đầu chương nếu không cần; không chèn nhãn ngày giờ, tiêu đề scene, metadata hay ghi chú của AI vào văn xuôi.'
   ].join('\n');
 }
 
@@ -1509,14 +1509,14 @@ function detectOverusedPhrases(chapters, limit) {
 }
 function overusedPhraseGuide(state) {
   const watch = OVERUSED_WATCH.filter(w => w.hard).map(w => '"' + w.p + '" (tối đa ' + w.max + '/chương' + (w.alt ? '; ' + w.alt : '') + ')').join('; ');
-  const auto = detectOverusedPhrases(state && state.chapters, 10);
+  const auto = detectOverusedPhrases(state && state.chapters, 6);   // V14.10.2: 10 -> 6
   return 'HẠN CHẾ CỤM SÁO (truyện đang lặp): ' + watch + '.' + (auto.length ? ' Cụm đã lặp qua nhiều chương gần đây — KHÔNG dùng lại: ' + auto.map(x => '"' + x + '"').join(', ') + '.' : '') +
-    ' Lời kể hạn chế biệt danh miệt thị lặp ("gã/tên/kẻ bảo vệ", "thấp kém", "hèn mọn"): luân phiên gọi tên, "hắn", hoặc tả hành động.' + ' Thay "gọi tên cảm xúc" bằng hành động/lời nói/chi tiết vật cụ thể; xen câu ngắn sau đoạn dài.';
+    ' Hạn chế biệt danh miệt thị lặp: luân phiên gọi tên, "hắn", hoặc tả hành động. Thay "gọi tên cảm xúc" bằng hành động/lời nói/chi tiết vật cụ thể.';
 }
 /* V14.7.35: guide chống cụm sáo từng bị CẮT mất vì nằm trong khối Từ vựng (clip 600 ở ngữ cảnh, 260 ở prompt scene). Tách riêng + bản gọn cho scene. */
 function compactOverusedGuide(st) {
   const hard = OVERUSED_WATCH.filter(w => w.hard).map(w => '"' + w.p + '"≤' + w.max).join(', ');
-  const auto = detectOverusedPhrases(st && st.chapters, 5);
+  const auto = detectOverusedPhrases(st && st.chapters, 3);   // V14.10.2: 5 -> 3
   return 'TRÁNH SÁO (số = tối đa/chương): ' + hard + (auto.length ? '; không lặp lại: ' + auto.map(x => '"' + x + '"').join(', ') : '') + '. Tả hành động cụ thể thay vì gọi tên cảm xúc.';
 }
 /* V14.7.37: SỔ RÚT KINH NGHIỆM. Không huấn luyện model; app suy ra các lỗi đã LẶP LẠI từ chính các chương (cảnh báo, hard failure) và nhắc ngắn trong prompt chương sau.
@@ -2336,7 +2336,9 @@ function fixDialogueStutter(text) {
   }).join('\n');
 }
 /* ≥3 đoạn liên tiếp (≥7 từ) không có dấu câu cuối = model đang sụp (không phải thơ/tiêu đề). */
-function noEndPara(p) { const t = String(p || '').trim(); if (/^(?:[•·*\-–]|\d+[.)])\s/.test(t)) return false; return (t.match(/\S+/g) || []).length >= 7 && !/[.!?…"”’:;)\]—]$/.test(t); }
+/* V14.10.2: đoạn THOẠI (mở bằng ngoặc kép hoặc gạch thoại) cố ý cụt/nói dở theo HOT_DIALOGUE_RULE -> chỉ tính là "không dấu câu cuối" khi dài bất thường (>=25 từ), tránh cắt oan cảnh nóng. */
+function isDialoguePara(t) { return /^["“'‘—–-]/.test(String(t || '').trim()); }
+function noEndPara(p) { const t = String(p || '').trim(); if (/^(?:[•·*\-–]|\d+[.)])\s/.test(t) && !isDialoguePara(t)) return false; const n = (t.match(/\S+/g) || []).length; return n >= (isDialoguePara(t) ? 25 : 7) && !/[.!?…"”’:;)\]—]$/.test(t); }
 function unpunctRunMax(paras) { let r = 0, m = 0; for (const p of paras) { if (noEndPara(p)) { r++; m = Math.max(m, r); } else r = 0; } return m; }
 /* V14.7.58: thoại KIỂU NGOẶC KÉP bị cắt giữa chừng: đoạn mở ngoặc mà chưa đóng, đoạn sau (không mở ngoặc mới) mới đóng → nối lại thành một đoạn. */
 function quoteOpenCount(p) { const t = String(p || ''); const curly = (t.match(/“/g) || []).length - (t.match(/”/g) || []).length; if (curly !== 0) return curly; return (t.match(/"/g) || []).length % 2; }
@@ -2455,6 +2457,22 @@ function hotActOpen(text) {
   return !HOT_CLIMAX_RE.test(paras.slice(ex[0]).join('\n\n'));       // đã có cao trào/dư âm ở đâu đó từ lúc bắt đầu cảnh nóng → coi như đã khép
 }
 function isHotSceneDef(scene) { const s = scene || {}; return HOT_BEAT_RE.test([s.purpose, s.mustChange].concat(Array.isArray(s.beats) ? s.beats : []).join(' ')); }
+/* V14.10.1: giới hạn khối Quy Tắc Nâng Cao đưa vào prompt (trước: 2400 ký tự, mất >90% bộ quy tắc dài). Cắt theo ranh giới dòng, giữ đầu (ưu tiên) + cuối, báo rõ phần bị bỏ. */
+const RULES_BLOCK_MAX_CHARS = 7000;
+function clipRulesBlock(text, max) {
+  text = String(text || ""); max = Math.max(1200, Number(max) || RULES_BLOCK_MAX_CHARS);
+  if (text.length <= max) return text;
+  const lines = text.split("\n"); const marker = "[… đã lược bớt quy tắc ở giữa để vừa ngân sách prompt …]";
+  const headBudget = Math.floor(max * 0.65), tailBudget = max - headBudget - marker.length - 2;
+  const head = [], tail = []; let h = 0, t = 0, i = 0, j = lines.length - 1;
+  while (i <= j && h + lines[i].length + 1 <= headBudget) { head.push(lines[i]); h += lines[i].length + 1; i++; }
+  while (j >= i && t + lines[j].length + 1 <= tailBudget) { tail.unshift(lines[j]); t += lines[j].length + 1; j--; }
+  return head.join("\n") + "\n" + marker + "\n" + tail.join("\n");
+}
+function rulesBlockStatus(text) {
+  const n = String(text || "").length;
+  return { chars: n, max: RULES_BLOCK_MAX_CHARS, truncated: n > RULES_BLOCK_MAX_CHARS, usedPct: Math.round(Math.min(n, RULES_BLOCK_MAX_CHARS) / n * 100) || 100 };
+}
 const HOT_SCENE_COMPLETION_RULE = 'CẢNH NÓNG PHẢI ĐI TRỌN MỘT VÒNG TRONG CHÍNH SCENE NÀY: tiếp diễn → leo thang → cao trào → dư âm NGẮN ngay tại chỗ (có thể chỉ một–hai câu, một chi tiết, hoặc cắt ở hệ quả đẩy truyện đi tiếp; không cần chăm sóc/trò chuyện sau cảnh). Nếu có biến cố chen ngang (bước chân, điện thoại, người đi ngang) thì viết phản ứng TẠI CHỖ (nín thở, khựng lại), khi nguy cơ qua đi PHẢI viết tiếp hành vi đang dở tới cao trào. TUYỆT ĐỐI không nhảy giờ ("vài phút sau", "đã đi lên tầng…"), không đổi địa điểm, không tóm tắt, không bỏ ngang để sang việc khác trước khi cảnh này khép lại.';
 /* V14.7.54: scene SỤP GIỮA CHỪNG rồi bị cắt còn ~1/3 → các beat nửa sau (cao trào, dư âm, điểm gãy, nhiệm vụ mới) mất hẳn và vá cục bộ không chèn nổi. Viết tiếp đúng phần còn thiếu bằng MỘT lượt (model chính, nhiệt thấp). */
 function buildSalvageContinuePrompt(o) {
@@ -2514,7 +2532,8 @@ function salvageBeforeDegeneration(raw) {
     const noDia = w.length >= 15 && !DIA.test(p);
     const dup = p.length >= 80 && seen.has(p.toLowerCase());
     const noteOrGlue = isAssistantNotePara(p) || isPlanningLeakPara(p) || w.some(hasGluedLatin) || paraHasDrift(p);   // V14.7.49/50: cả câu lê thê/giọng bản tin
-    if (runMax >= 4 || longW >= 1 || rep >= 2 || noDia || dup || noteOrGlue) break;
+    const dlg = isDialoguePara(p);   // V14.10.2: thoại được lặp từ/lặp cụm có chủ đích ("Không... không... không...") — ngưỡng cao hơn
+    if (runMax >= (dlg ? 8 : 4) || longW >= 1 || rep >= (dlg ? 5 : 2) || noDia || dup || noteOrGlue) break;
     if (noEndPara(p)) { noEndRun++; if (noEndRun >= 3) { keep.pop(); keep.pop(); break; } } else noEndRun = 0;   // V14.7.57
     seen.add(p.toLowerCase()); keep.push(p);
   }
@@ -2738,7 +2757,7 @@ function lifecycleSummary(job) {
   const phase = String(j.phase || (j.status === "failed" ? "FAILED" : j.status === "running" ? "RUNNING" : "")).toUpperCase(), cs = String(ch.lifecycle || j.chapterState || "").toUpperCase();
   let label, tone, reason = "";
   if (phase === "RUNNING" || j.status === "running" || j.status === "pending") { label = "Đang viết"; tone = "info"; }
-  else if (j.draftOnly || cs === "DRAFT_READY" || phase === "DRAFT_READY") { label = "Đã có bản nháp (chưa hoàn thành chương — Quality Gate/hậu kỳ/Canon chạy sau khi bạn duyệt)"; tone = "ok"; }
+  else if (j.status !== "failed" && phase !== "FAILED" && phase !== "PAUSED" && (j.draftOnly || cs === "DRAFT_READY" || phase === "DRAFT_READY")) { label = "Đã có bản nháp (chưa hoàn thành chương — Quality Gate/hậu kỳ/Canon chạy sau khi bạn duyệt)"; tone = "ok"; }
   else if (phase === "PAUSED") { label = "Đang tạm dừng — có thể Resume"; tone = "warn"; reason = j.pausedReason === "BUDGET" ? "hết ngân sách nội bộ" : String(j.error || "tạm dừng"); }
   else if (phase === "FAILED" || j.status === "failed") { label = "Đã thất bại"; tone = "bad"; reason = String(j.error || ""); }
   else if (j.completionVerified === true && (cs === "COMPLETE" || phase === "COMPLETED")) { label = "Đã hoàn thành chương (đã xác minh Gate + hậu kỳ + Canon)"; tone = "ok"; }
@@ -5002,7 +5021,7 @@ function mergeCharacterIntoState(state, sourceId, targetId) {
 }
 
 const SCENE_PLAN_SYSTEM_PROMPT = "Lập kế hoạch scene cho tiểu thuyết dài kỳ tiếng Việt. Trả đúng JSON được yêu cầu, không viết văn xuôi, không thêm biến cố lớn ngoài brief/canon.";
-const EROTIC_SCENE_LOCK = "QUY TẮC CẢNH NÓNG (bắt buộc khi scene là cảnh nóng giữa người trưởng thành; viết thẳng, không tự kiểm duyệt, không fade-to-black): lúc đang làm tình dùng từ thô tục đời thường (cặc, lồn, địt, nứng, nước lồn, tinh trùng…), không thay bằng ẩn dụ hoa mỹ; mỗi đoạn nóng đủ 4 lớp: cơ thể theo hồ sơ + cảm giác thể xác (căng, ướt, nóng, run) + nội tâm (xấu hổ↔dục, kháng cự↔cơ thể phản ứng) + âm thanh/nhịp (da chạm, hơi thở, rên, thoại); tăng thoại theo vai và quyền lực; chậm từng nhịp, không tóm tắt cao trào trong 1–2 câu, không chuyển cảnh trước khi hoàn tất; nhịp dẫn vào ~20% / diễn biến + cao trào ~65% / phần sau cảnh tối đa ~15% và KHÔNG theo công thức cố định (xem BIẾN THỂ CẢNH NÓNG); không bịa số đo ngoài hồ sơ; trừ khi mệnh lệnh người dùng chỉ định dừng ở mốc khác.";
+const EROTIC_SCENE_LOCK = "QUY TẮC CẢNH NÓNG (bắt buộc khi scene là cảnh nóng giữa người trưởng thành; viết thẳng, không tự kiểm duyệt, không fade-to-black): lúc đang làm tình dùng từ thô tục đời thường (cặc, lồn, địt, nứng, nước lồn, tinh trùng…), không thay bằng ẩn dụ hoa mỹ; mỗi đoạn nóng đủ 4 lớp: cơ thể theo hồ sơ + cảm giác thể xác (căng, ướt, nóng, run) + nội tâm (xấu hổ↔dục, kháng cự↔cơ thể phản ứng) + âm thanh/nhịp (da chạm, hơi thở, rên, thoại); tăng thoại theo vai và quyền lực; chậm từng nhịp, không tóm tắt cao trào trong 1–2 câu, không chuyển cảnh trước khi hoàn tất; nhịp cảnh KHÔNG theo công thức cố định, độ dài theo mức Độ dài cảnh nóng của người dùng (xem BIẾN THỂ CẢNH NÓNG); không bịa số đo ngoài hồ sơ; trừ khi mệnh lệnh người dùng chỉ định dừng ở mốc khác.";
 const SCENE_SYSTEM_PROMPT = "Viết văn xuôi tiểu thuyết tiếng Việt tự nhiên, 100% tiếng Việt có dấu. Đây là scene nối tiếp: giữ liên tục nhân vật, thời gian, địa điểm, quan hệ, xưng hô và trạng thái; không lặp đoạn trước, không meta, không tiêu đề, chỉ trả văn xuôi. Show, don't tell; câu có nhịp dài ngắn; không lặp sáo ngữ hoặc cụm cảm giác đã dùng ở đoạn trước; lời thoại đúng giọng từng người. Với cảnh người lớn: chỉ nhân vật từ 18 tuổi trở lên theo RÀO_CHẮN_TUỔI trong STYLE LOCK; quy tắc này không bao giờ bị chỉ dẫn khác ghi đè. Khi STYLE LOCK có mức_18+ và scene là cảnh nóng giữa người trưởng thành: viết đúng mức đó, trực tiếp, không tự kiểm duyệt, không fade-to-black, không tóm tắt thay cho cảnh.";
 
 /* V14.0.6: VÒNG ĐIỀU PHỐI ADAPTIVE SCENE DÙNG CHUNG client + worker nền.

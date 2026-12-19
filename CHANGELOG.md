@@ -1,3 +1,16 @@
+## V14.10.3
+- Prompt lập kế hoạch chương (Scene Graph): thêm QUY TẮC ĐỊA ĐIỂM — địa điểm do người dùng nêu trong Outline/Mệnh lệnh/Gợi ý là BẮT BUỘC cho scene tương ứng, thắng cả Arc lẫn đoạn kết chương trước; Arc/đoạn kết chương trước chỉ để nối mạch, không khóa địa điểm; chuyển địa điểm giữa scene bằng cầu nối ngắn; nếu không nêu thì không mặc định lặp địa điểm chương trước. Nhãn Gợi ý đổi từ "THAM KHẢO" sang "thấp hơn Outline về SỰ KIỆN, nhưng địa điểm là bắt buộc khi Outline không ghi nơi khác"; nhãn Arc Lock ghi rõ "không khóa địa điểm".
+- Không đổi: thứ tự ưu tiên sự kiện (Outline > Mệnh lệnh > Gợi ý), hợp đồng bất biến, dòng forbiddenDrift mặc định, sàn 2000 từ, khóa tuổi/đồng thuận, storage/schema.
+
+## V14.10.2
+- Bộ phát hiện suy biến (`salvageBeforeDegeneration`, `degenerationCheck`, `noEndPara`): đoạn THOẠI (mở bằng ngoặc kép/gạch thoại) không còn bị coi là sụp khi cố ý lặp từ ("Không... không...") hay cụt/nói dở; ngưỡng cho thoại: lặp từ ≥8, lặp cụm 3 từ ≥5 lần, đoạn không dấu cuối ≥25 từ. Văn KỂ giữ ngưỡng cũ (≥4 / ≥2 / ≥7 từ) nên suy biến thật vẫn bị cắt.
+- Luật cảnh nóng (`EROTIC_SCENE_LOCK`): bỏ tỷ lệ nhịp ~20% / ~65% / ~15%; độ dài do công tắc "Độ dài cảnh nóng" (Chuẩn / Dài / Rất dài) quyết định. Công tắc, giá trị mặc định (Dài) và hệ số không đổi.
+- Rút gọn khối "Chất lượng văn xuôi" từ 12 xuống 8 ý (giữ mọi ý có test); cụm sáo tự phát hiện: scene 5→3, ngữ cảnh 10→6, bớt một câu lặp ý.
+- Không đổi: sàn 2000 từ cảnh nóng, Hot Finish 4000 token, khóa tuổi 18+, quy tắc đồng thuận, storage/schema.
+
+## V14.10.1
+- Quy Tắc Nâng Cao: giới hạn đưa vào prompt tăng 2400 → 7000 ký tự (client + worker), cắt theo ranh giới dòng, giữ đầu (65%) + cuối, có dấu báo lược; thêm bộ đếm ký tự dưới ô quy tắc. Không đổi storage/schema; các luật cứng, mức sàn 2000 từ, Hot Finish 4000 token giữ nguyên.
+
 # CHANGELOG — Xưởng Truyện AI
 
 ## [V14.10.0] — Professional · Reliability Edition

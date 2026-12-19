@@ -50,8 +50,8 @@ const st = (n, extra) => Object.assign({ mature: true, chapters: Array.from({ le
     const s = st(5), before = JSON.stringify(s); const a = C.eroticVarietyBlock(s), b = C.eroticVarietyBlock(JSON.parse(before)); assert.strictEqual(a, b); assert.strictEqual(JSON.stringify(s), before);
   });
   console.log('Nhịp cảnh nóng + ngoại hình');
-  await t('10 EROTIC_SCENE_LOCK: phần sau cảnh giảm từ 25% xuống tối đa ~15%, không còn công thức cố định', () => {
-    assert.ok(!/sau cảnh ~25%/.test(C.EROTIC_SCENE_LOCK) && /tối đa ~15%/.test(C.EROTIC_SCENE_LOCK) && /KHÔNG theo công thức cố định/.test(C.EROTIC_SCENE_LOCK));
+  await t('10 EROTIC_SCENE_LOCK: không còn tỷ lệ cố định (V14.10.2 bỏ 20/65/15 theo yêu cầu người dùng), vẫn không theo công thức cố định', () => {
+    assert.ok(!/sau cảnh ~25%/.test(C.EROTIC_SCENE_LOCK) && !/~15%|~20%|~65%/.test(C.EROTIC_SCENE_LOCK) && /KHÔNG theo công thức cố định/.test(C.EROTIC_SCENE_LOCK));
     assert.ok(/viết thẳng, không tự kiểm duyệt/.test(C.EROTIC_SCENE_LOCK) && /4 lớp/.test(C.EROTIC_SCENE_LOCK), 'phần còn lại của khóa giữ nguyên');
   });
   await t('11 Ngoại hình: nhân vật "đã giới thiệu" vẫn PHẢI có 1–2 chi tiết thân thể/vẻ ngoài MỚI mỗi scene; lần đầu tả 6–8 chi tiết có nét không hoàn hảo', () => {
