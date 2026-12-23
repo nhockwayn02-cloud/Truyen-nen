@@ -15,7 +15,7 @@ const st = (n, extra) => Object.assign({ mature: true, chapters: Array.from({ le
   await t('1 18+ tắt → không thêm gì', () => { assert.strictEqual(C.eroticVarietyBlock({ mature: false, chapters: [] }), ''); assert.strictEqual(C.eroticVarietyBlock(null), ''); });
   await t('2 18+ bật → có đủ 5 phần: không công thức chăm sóc sau, hình thức kết, thoại vỡ, bất ngờ thể xác, không gian bẩn, thế không một chiều', () => {
     const b = C.eroticVarietyBlock(st(2));
-    assert.ok(/BIẾN THỂ CẢNH NÓNG/.test(b) && /KHÔNG theo công thức/.test(b) && /HÌNH THỨC KẾT CẢNH/.test(b) && /THOẠI Ở CAO TRÀO phải VỠ/.test(b) && /BẤT NGỜ THỂ XÁC/.test(b) && /KHÔNG GIAN/.test(b) && /KHÔNG một chiều|KHÔNG MỘT CHIỀU|không một chiều/i.test(b), b);
+    assert.ok(/BIẾN THỂ CẢNH NÓNG/.test(b) && /KHÔNG theo công thức/.test(b) && /HÌNH THỨC KẾT CẢNH/.test(b) && /THOẠI Ở CAO TRÀO phải VỠ/.test(b) && /GỢI Ý CHI TIẾT THỂ XÁC/.test(b) && /KHÔNG GIAN/.test(b) && /NẾU truyện đã thiết lập chênh lệch quyền lực|KHÔNG một chiều|KHÔNG MỘT CHIỀU|không một chiều/i.test(b), b);
   });
   await t('3 Giữ ràng buộc: người trưởng thành + đồng thuận; không có ngôn ngữ ép buộc/uy hiếp', () => {
     const b = C.eroticVarietyBlock(st(7, { dominantSlipChapter: 8 }));
@@ -55,8 +55,8 @@ const st = (n, extra) => Object.assign({ mature: true, chapters: Array.from({ le
     assert.ok(/viết thẳng, không tự kiểm duyệt/.test(C.EROTIC_SCENE_LOCK) && /4 lớp/.test(C.EROTIC_SCENE_LOCK), 'phần còn lại của khóa giữ nguyên');
   });
   await t('11 Ngoại hình: nhân vật "đã giới thiệu" vẫn PHẢI có 1–2 chi tiết thân thể/vẻ ngoài MỚI mỗi scene; lần đầu tả 6–8 chi tiết có nét không hoàn hảo', () => {
-    assert.ok(/PHẢI thêm 1–2 chi tiết/.test(C.INTRO_STAGE_TAG.done) && /KHÔNG đọc lại số đo như báo cáo/.test(C.INTRO_STAGE_TAG.done));
-    assert.ok(/mỗi scene PHẢI có 1–2 chi tiết thân thể\/vẻ ngoài MỚI/.test(C.SCENE_APPEARANCE_ANCHOR));
+    assert.ok(/thêm 1–2 chi tiết/.test(C.INTRO_STAGE_TAG.done) && /không bắt buộc mỗi scene/.test(C.INTRO_STAGE_TAG.done) && /KHÔNG đọc lại số đo như báo cáo/.test(C.INTRO_STAGE_TAG.done));
+    assert.ok(/chỉ thêm 1–2 chi tiết thân thể\/vẻ ngoài MỚI \(KHÔNG bắt buộc mỗi scene\)/.test(C.SCENE_APPEARANCE_ANCHOR)   /* V14.11.1: bỏ ép mỗi scene */);
     assert.ok(/6–8 chi tiết/.test(C.INTRO_STAGE_TAG.first) && /KHÔNG hoàn hảo/.test(C.INTRO_STAGE_TAG.first) && /giác quan/.test(C.INTRO_STAGE_TAG.first));
     assert.ok(/không phải chỉ nhớ số đo/.test(C.SCENE_APPEARANCE_ANCHOR) && /TUYỆT ĐỐI không nhắc lại chiều cao/.test(C.SCENE_APPEARANCE_ANCHOR), 'vẫn cấm đọc lại số đo');
   });

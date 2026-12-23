@@ -38,7 +38,7 @@ assert(!/arcStall=true CHỈ KHI/.test(sb.buildQualityReviewPrompt({draft:'x'}))
 const rp=sb.buildQualityReviewPrompt({draft:'x',arcProgress:'ARC A'});
 assert(/arcStall=true CHỈ KHI/.test(rp)&&/TIẾN ĐỘ ARC \/ OUTLINE/.test(rp));
 const rv=sb.evaluateReview({score:97,arcStall:true,arcNotes:['chỉ tả cảnh ăn uống']},{});
-assert.strictEqual(rv.verdict,'HARD_FAIL');assert(rv.hardFailures.some(x=>/Arc\/Outline/.test(x)&&/ăn uống/.test(x)));
+assert.notStrictEqual(rv.verdict,'HARD_FAIL','V14.11.2: arcStall chỉ là gợi ý mềm');assert.strictEqual(rv.hardFailures.length,0);assert(JSON.stringify(rv).includes('Arc/Outline')&&JSON.stringify(rv).includes('ăn uống'));
 assert(/7a\. TIẾN ĐỘ ARC\/OUTLINE/.test(sb.buildChapterPlanPrompt({chapterNumber:2,context:'',recent:''})));
 // client/worker
 const html=require('./_read_index.js')();

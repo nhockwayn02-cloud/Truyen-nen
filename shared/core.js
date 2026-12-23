@@ -336,7 +336,7 @@ function buildSceneLedger(scenes, telemetry, pieces, pieceScene, beatLedger) {
     let status = text && m.truncated ? 'truncated' : text ? (m.status === 'kept_with_warning' || m.status === 'patched' ? m.status : 'accepted') : (m.status === 'rejected' ? 'rejected' : 'pending');
     out.push({
       sceneId: (sc && sc.id) != null ? sc.id : 'scene' + (i + 1), index: i, targetWords: target, actualWords: actual, status,
-      retryCount: Number(m.retries) || 0, attempts: Number(m.attempts) || 0, continuations: Number(m.continuations) || 0, truncated: !!m.truncated && !!text, finishReason: m.finishReason || null, restored: !!m.restored, checkpoint: m.restored ? 'restored' : null,
+      retryCount: Number(m.retries) || 0, attempts: Number(m.attempts) || 0, continuations: Number(m.continuations) || 0, truncated: !!m.truncated && !!text, lifecycle: m.lifecycle || null, lifecycleReason: m.lifecycleReason || null, finishReason: m.finishReason || null, restored: !!m.restored, checkpoint: m.restored ? 'restored' : null,
       completedBeats: completed, missingBeats: text ? missing : items.slice(),
       shortfall: text && target > 0 ? Math.max(0, target - actual) : (text ? 0 : target),
       short: !!(text && target > 0 && actual < target * 0.8),
@@ -528,19 +528,21 @@ const SCENE_PROFILE_FIELDS = [['position', 'chức vụ/địa vị', 70], ['occ
 /* V14.7.4: neo ngoại hình cho đường viết từng scene (trước đây chỉ đường viết thường có): hồ sơ hình thể phải ra được thành chữ cụ thể. */
 /* V14.7.13: văn chương thân thể. Các neo trước đây ép "bằng con số" nên văn bản đọc như báo cáo ("dài 25 cm", "84-60-88"). Số liệu hồ sơ nay là dữ kiện ngầm cần DỊCH thành hình ảnh/cảm giác/tương phản. */
 const BODY_PROSE_CRAFT = 'VĂN CHƯƠNG THÂN THỂ — số đo/kích thước trong hồ sơ là DỮ KIỆN NGẦM, không phải câu để đọc ra. Cấm báo cáo khô kiểu "cao 1m68, 84-60-88", "dài 25 cm". Hãy để thân thể tự kể chuyện qua hình ảnh, cảm giác và tương phản: (1) hình ảnh vật thể/thiên nhiên hợp tông truyện, ưu tiên ẩn dụ/so sánh TRỰC TIẾP, hạn chế chữ "như/giống như" (tối đa 2 lần mỗi cảnh): eo nhỏ đến mức một vòng tay ôm trọn, thân gân guốc to bằng cổ tay, bầu ngực căng tròn quả chín...; (2) qua cảm nhận của người nhìn/chạm: ánh mắt dừng ở đâu, bàn tay bị nuốt chìm, trọng lượng, độ nóng, độ mềm/cứng, mùi, tiếng thở; (3) qua chuyển động và vải: bước đi rung nhẹ, vải căng/xô lệch/ướt/nút áo bị đẩy; (4) tương phản (eo nhỏ – hông nở, vẻ lạnh lùng – thân thể run rẩy, da trắng – vết đỏ). Mỗi bộ phận quan trọng tả thành một cụm 2–4 câu liền mạch, giàu giác quan, rồi mới tiếp tục hành động; con số nếu cần chỉ thoáng một lần và nằm trong hình ảnh (vd "to bằng cổ tay", "dài gần hai gang tay"), không nhắc lại. Chỉ lần ĐẦU một bộ phận/đặc điểm xuất hiện mới tả đầy đủ; các lần sau chỉ nhắc bằng MỘT chi tiết mới hoặc cảm giác (chạm, nặng, nóng, run), đổi hẳn góc nhìn/hình ảnh, không lặp lại hình dáng hay con số đã nêu.';
-const SCENE_APPEARANCE_ANCHOR = 'NEO NGOẠI HÌNH — người đọc phải hình dung được thân thể nhân vật: tả KỸ ở lần đầu tiên nhân vật xuất hiện trong truyện, nhắc NGẮN ở lần xuất hiện thứ hai, rồi thôi (và tả lại ngắn khi quay lại sau ≥ 6 chương vắng), hoặc khi trang phục/thân thể THAY ĐỔI, dựng chiều cao, dáng, kích thước/số đo, tóc-mắt-da ĐÚNG theo HỒ SƠ KHÓA thành hình ảnh cụ thể (không đọc số đo như báo cáo). Cấm tính từ trống đứng thay cho hình thể ("căng thẳng", "bó sát", "quyến rũ", "đầy đặn", "cao ráo"): phải gắn với phần cơ thể và một hình ảnh/cảm giác cụ thể; trang phục tả kèm cách nó ôm/hở/xô lệch trên đúng phần thân thể đó. Mục hồ sơ nào trống thì tự đặt chi tiết hợp lý và giữ nhất quán về sau. CHỐNG LẶP: nhân vật gắn nhãn ĐÃ GIỚI THIỆU thì TUYỆT ĐỐI không nhắc lại chiều cao/cân nặng/số đo/dáng đã tả, không mở scene hay chương bằng đoạn tả hình thể; số liệu hồ sơ chỉ để giữ nhất quán, không phải để đọc lại — mỗi scene PHẢI có 1–2 chi tiết thân thể/vẻ ngoài MỚI, cụ thể (đường nét, chất da, nếp vải, dấu vết, mùi, ánh sáng trên da/tóc) gắn với hành động hoặc trạng thái hiện tại, khác hẳn hình ảnh đã dùng — để người đọc luôn hình dung được nhân vật, không phải chỉ nhớ số đo. ' + BODY_PROSE_CRAFT;
+const SCENE_APPEARANCE_ANCHOR = 'NEO NGOẠI HÌNH — người đọc phải hình dung được thân thể nhân vật: tả KỸ ở lần đầu tiên nhân vật xuất hiện trong truyện, nhắc NGẮN ở lần xuất hiện thứ hai, rồi thôi (và tả lại ngắn khi quay lại sau ≥ 6 chương vắng), hoặc khi trang phục/thân thể THAY ĐỔI, dựng chiều cao, dáng, kích thước/số đo, tóc-mắt-da ĐÚNG theo HỒ SƠ KHÓA thành hình ảnh cụ thể (không đọc số đo như báo cáo). Cấm tính từ trống đứng thay cho hình thể ("căng thẳng", "bó sát", "quyến rũ", "đầy đặn", "cao ráo"): phải gắn với phần cơ thể và một hình ảnh/cảm giác cụ thể; trang phục tả kèm cách nó ôm/hở/xô lệch trên đúng phần thân thể đó. Mục hồ sơ nào trống thì tự đặt chi tiết hợp lý và giữ nhất quán về sau. CHỐNG LẶP: nhân vật gắn nhãn ĐÃ GIỚI THIỆU thì TUYỆT ĐỐI không nhắc lại chiều cao/cân nặng/số đo/dáng đã tả, không mở scene hay chương bằng đoạn tả hình thể; số liệu hồ sơ chỉ để giữ nhất quán, không phải để đọc lại — khi cần nhắc lại ngoại hình, chỉ thêm 1–2 chi tiết thân thể/vẻ ngoài MỚI (KHÔNG bắt buộc mỗi scene), cụ thể (đường nét, chất da, nếp vải, dấu vết, mùi, ánh sáng trên da/tóc) gắn với hành động hoặc trạng thái hiện tại, khác hẳn hình ảnh đã dùng — để người đọc luôn hình dung được nhân vật, không phải chỉ nhớ số đo. ' + BODY_PROSE_CRAFT;
 /* V14.7.10: hồ sơ 18+ (đặc điểm cơ thể/kích thước, sở thích, giới hạn) trước đây KHÔNG vào prompt viết từng scene nên cảnh nóng không có dữ kiện để tả,
    và không có chỉ dẫn tả phản ứng người chứng kiến (chỉ "to lớn"). Nay: scene nóng của truyện 18+ nhận các trường này + neo tả cụ thể. */
 const SCENE_ADULT_PROFILE_FIELDS = [['sexualExperience', 'đặc điểm/kinh nghiệm 18+', 320], ['preferences', 'sở thích 18+', 140], ['boundaries', 'giới hạn', 90], ['taboos', 'cấm kỵ', 80], ['attractionToMC', 'hấp dẫn với NVC', 90], ['tensionWithMC', 'căng thẳng với NVC', 90]];
 /* V14.7.14: cảnh nóng phải tả TỪNG HÀNH ĐỘNG (lực, tốc độ, cảm giác da thịt, âm thanh, phản ứng cơ thể) theo nhịp chậm, không tóm tắt. */
-const EROTIC_ACTION_CRAFT = 'TẢ TỪNG HÀNH ĐỘNG 18+ — mỗi hành động tình dục (liếm, mút, ngón tay, đẩy vào, rút ra, tát mông, kéo tóc, bóp, cắn, siết...) là MỘT nhịp riêng được tả đủ năm thứ: (1) ai làm gì bằng bộ phận nào, ở đâu trên cơ thể; (2) LỰC và TỐC ĐỘ (nhẹ/mạnh, miết chậm/dồn dập, dừng một nhịp rồi mới tiếp); (3) CẢM GIÁC DA THỊT thật (ướt, nóng, trơn, siết chặt, bị căng ra, bị đâm sâu, rát, tê, co thắt); (4) ÂM THANH phát ra (tiếng da vỗ, tiếng ướt nhép, hơi thở đứt quãng, rên, nuốt nước bọt, giường/ghế kẽo kẹt, lời nói bật ra); (5) PHẢN ỨNG CƠ THỂ của cả hai (run, cong người, siết chặt, co ngón chân, mắt nhòe, da nổi gai, nước chảy). Đi theo thứ tự thật: dạo đầu → chạm → vào từng đoạn (đầu trước, dừng một nhịp cảm nhận, rồi sâu dần) → nhịp tăng/giảm → đổi tư thế/hành động → cao trào; mỗi bước một đoạn riêng, không gộp nhiều hành động vào một câu, không nhảy cóc, không thay bằng "họ làm tình". Mỗi hành động tả bằng chi tiết khác nhau, không lặp mẫu câu; xen thoại ngắn và nội tâm đúng vai.';
+const EROTIC_ACTION_CRAFT = 'TẢ TỪNG HÀNH ĐỘNG 18+ (gợi ý tay nghề — KHÔNG bắt buộc đủ mọi lớp trong mọi cảnh) — khi tả hành động tình dục giữa các nhân vật trưởng thành đồng thuận, chọn những lớp hợp với khoảnh khắc: ai làm gì, ở đâu trên cơ thể; LỰC và TỐC ĐỘ (nhẹ/mạnh, chậm/dồn dập, dừng một nhịp rồi mới tiếp); CẢM GIÁC DA THỊT (ấm, ướt, nóng, trơn, siết, tê, co thắt); ÂM THANH (hơi thở, rên, tiếng da, lời bật ra); PHẢN ỨNG CƠ THỂ (run, cong người, siết, co ngón chân, da nổi gai). Không cần đủ năm lớp ở mỗi hành động; có thể dồn vào một lớp khi nó là trọng tâm của khoảnh khắc. Đi theo trình tự tự nhiên của cảnh, không nhảy cóc, không thay bằng "họ làm tình" khi cảnh cần chi tiết, không gộp nhiều hành động vào một câu khi cần chậm. Đổi cách tả giữa các hành động, tránh lặp mẫu câu; thoại ngắn và nội tâm chỉ xen khi hợp vai. Phản ứng cơ thể KHÔNG thay cho sự đồng thuận: đồng thuận thể hiện qua lời nói, cử chỉ và sự chủ động đáp lại của các nhân vật.';
 /* V14.7.16: cảnh nóng dài cần NỘI TÂM + HỒI TƯỞNG xen kẽ và KHÔNG bị cắt sang cảnh khác (tu luyện, họp...) khi chưa tới cao trào. */
-const EROTIC_INNER_CRAFT = 'NỘI TÂM VÀ MẠCH CẢNH 18+ — cảnh nóng dài không được chỉ toàn hành động và âm thanh (đọc như phim sex không hồn). Xen kẽ nhịp: hành động → nội tâm → hành động. Mỗi đoạn dài có ít nhất một nhịp nội tâm: câu nghĩ thầm ngắn (in nghiêng hoặc đặt riêng một dòng) của CẢ HAI phía theo đúng vai — kẻ chủ động: lạnh lùng đánh giá, toan tính, khinh miệt, chiếm hữu; người bị chi phối: xấu hổ, nhục, kháng cự rồi cơ thể phản bội, thứ khoái cảm không muốn thừa nhận. Thỉnh thoảng một mảnh HỒI TƯỞNG 1–3 câu đúng lúc (ngày đầu gặp, lời thề cũ, cái nhìn kiêu ngạo ngày xưa, ba tháng trước...) đối chiếu với hiện tại để cảnh nặng và thấm; hồi tưởng phải kết bằng hành động/cảm giác hiện tại, không kéo dài thành cảnh riêng. Nội tâm chiếm khoảng 1/4–1/3 cảnh dài, không dài dòng triết lý. KHÔNG CẮT CẢNH: khi cảnh nóng chưa tới cao trào/kết cảnh, tuyệt đối không chuyển sang địa điểm/sự kiện/nhân vật khác (tu luyện, họp, nhân vật phụ...). Mọi beat khác (VD hấp thụ linh khí, phát hiện tin nhắn, bước chân tuần tra) phải LỒNG vào ngay trong cảnh — thành cảm nhận, suy nghĩ, tiếng động xen vào — hoặc đặt SAU khi cảnh nóng đã kết thúc.';
+const EROTIC_INNER_CRAFT = 'NỘI TÂM VÀ MẠCH CẢNH 18+ (gợi ý tay nghề, tùy cảnh) — cảnh nóng dài nên có hơi thở con người chứ không chỉ hành động và âm thanh. Có thể xen kẽ nhịp hành động → nội tâm → hành động khi hợp; nội tâm của MỘT hoặc CẢ HAI phía tùy vai và điểm nhìn, không bắt cân bằng và không ép tỷ lệ nào. Có thể dùng câu nghĩ thầm ngắn hoặc một mảnh HỒI TƯỞNG 1–3 câu đúng lúc (ngày đầu gặp, lời hứa cũ...) và kết lại bằng hành động/cảm giác hiện tại. Không giải thích cảm xúc thay nhân vật. KHÔNG CẮT CẢNH: khi cảnh nóng còn đang diễn ra và tác giả chưa muốn kết, không chuyển sang địa điểm/sự kiện/nhân vật khác (tu luyện, họp, nhân vật phụ...). Mọi beat khác (phát hiện tin nhắn, bước chân tuần tra...) phải LỒNG vào ngay trong cảnh — thành cảm nhận, suy nghĩ, tiếng động xen vào — hoặc đặt SAU khi cảnh nóng đã kết thúc (hoặc sang scene/chương sau nếu tác giả ghi cảnh còn tiếp).';
 /* V14.7.17: cung cảm xúc (kháng cự → cơ thể phản bội → điểm gãy → day dứt) và kỹ thuật điều khiển nhịp/căng thẳng cho cảnh 18+ nặng tâm lý. */
 /* V14.7.18: tu luyện phải có TIẾN BỘ RÕ RÀNG, đo được — không chỉ nhắc "tu luyện" rồi mạnh hơn chung chung. */
 const CULTIVATION_PROGRESS_CRAFT = 'TIẾN BỘ TU LUYỆN PHẢI RÕ RÀNG, ĐO ĐƯỢC — mỗi lần có cảnh tu luyện/hấp thụ/luyện công/luyện thể, người đọc phải THẤY mình đã tiến được gì. (1) MỐC CỤ THỂ: nêu rõ cái đã đổi — tiểu tầng/cảnh giới (ví dụ từ đệ tam trọng lên đệ tứ trọng), lượng linh lực/khí huyết (đầy thêm mấy phần, đan điền rộng ra bao nhiêu), kinh mạch/huyệt vị mới thông, tầng công pháp mới lĩnh hội, thần thông/chiêu mới. Cấm câu mơ hồ kiểu "thấy mạnh hơn một chút", "tu vi tăng lên". (2) TRƯỚC–SAU: cho thấy sự chênh bằng phép thử cụ thể (đấm vỡ tảng đá mà trước đây chỉ nứt, nhìn xa hơn, chịu được đòn trước đây gục, linh khí hút nhanh gấp mấy lần, đối thủ cũ nay thua). (3) QUÁ TRÌNH: có nút thắt, cảm giác thân thể (nóng, tê, đau xé, nở căng), hình ảnh linh khí, và CÁI GIÁ (tiêu hao, tổn thương, tài nguyên/linh thạch/đan dược mất đi, nguy cơ tẩu hỏa) — không tiến miễn phí. (4) NHỊP: tiểu tầng nhỏ có thể tăng sau vài chương tích lũy; đột phá đại cảnh giới hiếm, phải có chuẩn bị từ các chương trước, cơ duyên/tài nguyên rõ và cảnh đột phá được kể đầy đủ; không để nhiều chương liền chỉ "tu luyện" mà chỉ số đứng im — nếu chưa tới ngưỡng đột phá thì ít nhất cho thấy tiến độ tích lũy (ví dụ "đã đầy bảy phần, còn thiếu ba phần mới chạm ngưỡng"). (5) GHI RÕ ĐỂ HỒ SƠ CẬP NHẬT: khi đạt tầng/cảnh giới mới, viết MỘT câu tường minh nêu tên cảnh giới và tiểu tầng mới ngay trong truyện (ví dụ "Bùi Lạc chính thức bước vào Luyện Khí đệ ngũ trọng") để hồ sơ nhân vật nhận được bằng chứng; không nhảy cảnh giới quá một đại cảnh giới và không đặt tên cảnh giới ngoài thang. (6) Nếu tu luyện gắn với cảnh nóng (song tu, hấp thụ nguyên khí...), cảnh nóng vẫn là cảnh nóng trọn vẹn; kết quả tu vi hiện ở HẬU CẢNH sau cao trào (cảm nhận thân thể, linh lực đổi) và vẫn theo mốc cụ thể ở (1).';
-const EROTIC_ARC_PACING_CRAFT = 'CUNG CẢM XÚC VÀ NHỊP 18+ — (A) ĐẢO CHIỀU CẢM XÚC theo nấc, không nhảy cóc: kháng cự (lời nói, né tránh, siết chặt người, ánh mắt) → cơ thể phản bội (nhịp thở, run, ướt, chân mềm — tả như điều cô GHÊ TỞM chính mình vì có, lý trí vẫn từ chối) → ĐIỂM GÃY là MỘT khoảnh khắc cụ thể, đọc được (một câu thốt ra, một cử động tự nguyện ngoài ý muốn, một âm thanh không giấu được) → đổ → DAY DỨT SAU KHI ĐỔ (nhục, tự ghê tởm, sợ, giận chính mình; khoái cảm thể xác không xóa sự khước từ trong lòng và không biến thành "cô thích nó" quá nhanh). Phản ứng thể xác và ý chí là HAI mạch riêng, luôn va vào nhau. Không để nhân vật đổ quá nhanh: điểm gãy đặt ở nửa sau cảnh (hoặc chương sau nếu truyện còn dài), trừ khi mệnh lệnh người dùng chỉ định khác. (B) CĂNG THẲNG = SỰ TRÌ HOÃN CÓ CHỦ ĐÍCH của kẻ nắm quyền: dừng đúng lúc, chạm gần rồi rút, bắt chờ, bắt nói ra, ra lệnh từng bước, đếm nhịp — càng trì hoãn có kiểm soát thì lúc vỡ càng mạnh; mỗi lần trì hoãn phải KHÁC nhau và đẩy nhân vật bị chi phối tới một ngưỡng mới (không lặp một mẹo). (C) PACING = ĐIỀU KHIỂN TỐC ĐỘ thông tin, cảm xúc, hành động: biết lúc nào GHÌM người đọc lại (câu dài, chi tiết giác quan, nội tâm, im lặng, dừng) và lúc nào ĐẨY tới (câu ngắn, hành động dồn, thoại cụt); xen nhịp ghìm – đẩy, không đều một tốc độ; nhịp chậm nặng tâm lý ở đoạn đầu và giữa, chỉ dồn nhanh ở đoạn vỡ; điều chưa cần biết thì chưa nói, tiết lộ từng mảnh để người đọc luôn muốn đọc tiếp.';
-const SCENE_ADULT_BODY_ANCHOR = 'NEO CƠ THỂ 18+ — MỌI người tham gia cảnh nóng đều phải có thân thể cụ thể: lần đầu mỗi bộ phận lộ ra/được chạm/được nhìn (ngực, núm vú, mông, đùi, âm hộ/lồn, dương vật...), gọi thẳng tên bằng từ ngữ hợp mức 18+ của STYLE LOCK và tả theo hồ sơ (số đo, dáng, màu da, độ đầy, độ ướt/nóng/cứng, phản ứng co thắt/run), không né bằng ẩn dụ mơ hồ. Dữ kiện "đặc điểm 18+" trong hồ sơ (kích thước, hình dáng, sức bền...) là dữ kiện phải ra chữ: lần đầu bộ phận đó lộ ra/được chạm/được nhìn trong scene, tả theo đúng số liệu hồ sơ nhưng DỊCH thành hình ảnh và cảm giác (độ dài/chu vi bằng so sánh vật thể hoặc bàn tay, hình dáng, gân, độ nóng/cứng, mùi — không đọc số liệu khô), rồi tả PHẢN ỨNG của người chứng kiến/tiếp nhận: ánh mắt, hơi thở, cơ thể co/giãn, cảm giác cụ thể khi chạm/vào, và cảm xúc thật (sốc, sợ, nhục, tò mò, thèm — đúng tính cách và hoàn cảnh nhân vật). Cấm chỉ viết "to lớn", "khổng lồ" rồi bỏ qua. Mỗi lần nhắc dùng chi tiết/góc nhìn khác, không lặp một mẫu câu; nhân vật nữ tả bằng cảm nhận của chính cô, không chỉ bằng con số. ' + BODY_PROSE_CRAFT + ' ' + EROTIC_ACTION_CRAFT + ' ' + EROTIC_INNER_CRAFT + ' ' + EROTIC_ARC_PACING_CRAFT;
+const EROTIC_ARC_PACING_CRAFT = 'CUNG CẢM XÚC VÀ NHỊP 18+ (gợi ý tay nghề, KHÔNG phải khuôn bắt buộc) — (A) Cảm xúc đi theo nhân vật và ngữ cảnh, không theo một cung cố định: có thể là hồi hộp, ngượng ngùng, tò mò, trêu đùa, tin cậy, say mê, vụng về, dịu dàng hoặc dồn dập; có thể đổi chiều, đứng yên hoặc đi thẳng. Không tự kết luận cảm xúc thay nhân vật. (B) ĐỒNG THUẬN thể hiện bằng hành vi của chính các nhân vật trưởng thành (lời mời, đáp lại, chủ động, hỏi han, dừng lại khi một bên muốn dừng); phản ứng cơ thể không thay cho sự đồng thuận. (C) Căng thẳng có thể đến từ sự TRÌ HOÃN CÓ CHỦ ĐÍCH mà cả hai cùng tự nguyện (tiết chế, trêu đùa, chờ đợi, ham muốn dồn nén); mỗi lần trì hoãn phải KHÁC nhau, không lặp một mẹo. (D) PACING = ĐIỀU KHIỂN TỐC ĐỘ thông tin, cảm xúc, hành động: biết lúc nào GHÌM người đọc lại (câu dài, chi tiết giác quan, nội tâm, im lặng, dừng) và lúc nào ĐẨY tới (câu ngắn, hành động dồn, thoại cụt); không đều một tốc độ; không cố tạo cao trào khi ngữ cảnh không cần; không kéo dài hay thêm tình tiết chỉ để đủ số từ; điều chưa cần biết thì chưa nói.';
+/* V14.11.1: SCENE_ADULT_BODY_ANCHOR = CHARACTER_EMBODIMENT_GUIDANCE (tên mới, tên cũ giữ làm alias để mọi nơi tham chiếu/test không vỡ). */
+const CHARACTER_EMBODIMENT_GUIDANCE = 'NEO CƠ THỂ 18+ — gợi ý thể hiện nhân vật trong cảnh người lớn (phục vụ câu chuyện, KHÔNG phải checklist): mô tả cơ thể chỉ khi nó làm cảnh sống hơn, và chọn mức chi tiết theo nhịp cảnh — có lúc cần tả kỹ, có lúc một cử chỉ ngắn là đủ. Có thể dùng ngoại hình, cử chỉ, tư thế, biểu cảm, chuyển động, phản ứng cảm giác, khoảng cách giữa hai người, chi tiết xúc giác/thị giác khi hợp; không bắt buộc dùng hết, không bắt buộc tả mọi người tham gia hay mọi bộ phận. Khi cần gọi tên cơ thể (ngực, núm vú, mông, đùi, âm hộ/lồn, dương vật...), dùng từ ngữ hợp mức 18+ của STYLE LOCK, không né bằng ẩn dụ mơ hồ nhưng cũng không đọc giải phẫu cho đủ. GIỮ HỒ SƠ: không sai chiều cao tương đối, dáng người, tóc, mắt, giọng nói hay đặc điểm Canon đã xác lập; "đặc điểm 18+" trong hồ sơ nếu dùng thì dùng đúng dữ kiện và DỊCH thành hình ảnh và cảm giác thay vì đọc số liệu khô; không tự tạo đặc điểm cơ thể trái hồ sơ. CHỐNG LẶP: không nhắc lại cùng một đặc điểm hình thể nhiều lần trong một cảnh nếu không có mục đích nghệ thuật; không cần nhắc lại ngoại hình mỗi lần nhân vật xuất hiện. ĐỒNG THUẬN: cảnh tình dục chỉ gồm nhân vật trưởng thành; không coi im lặng, do dự hay thiếu phản ứng là đồng thuận; không dùng mô tả cơ thể hay phản ứng sinh lý để che lấp hoặc thay thế sự đồng thuận. ' + BODY_PROSE_CRAFT + ' ' + EROTIC_ACTION_CRAFT + ' ' + EROTIC_INNER_CRAFT + ' ' + EROTIC_ARC_PACING_CRAFT;
+const SCENE_ADULT_BODY_ANCHOR = CHARACTER_EMBODIMENT_GUIDANCE;
 function sceneIsAdult(st, scene) { return !!(st && st.mature) && textHasNsfwKeyword(JSON.stringify(scene || {})); }
 function sceneProfileWithAnchor(st, scene, castNames) {
   const b = sceneProfileBlock(st, scene, castNames); if (!b) return '';
@@ -571,7 +573,7 @@ function characterIntroduced(st, c) { return characterIntroStage(st, c) !== 'fir
 const INTRO_STAGE_TAG = {
   first: ' [CHƯA GIỚI THIỆU — LẦN ĐẦU: chia 2–3 ĐỢT trong chương này (không dồn một đoạn dài), mỗi đợt gắn vào một hành động/phản ứng; tổng 6–8 chi tiết theo thứ tự mắt nhìn (vóc dáng → mặt/mắt/tóc → chi tiết nhỏ: tật, mùi, đồ bất ly thân), có một nét KHÔNG hoàn hảo và một chi tiết giác quan; nếu đã tả trong chương này thì nhắc 1 chi tiết]',
   reminder: ' [ĐÃ GIỚI THIỆU MỘT PHẦN — chỉ nhắc LẠI NGẮN 1–2 chi tiết nhận diện (tối đa một câu), dùng hình ảnh khác lần trước; không tả lại số đo/dáng/khuôn mặt đầy đủ]',
-  done: ' [ĐÃ GIỚI THIỆU NGOẠI HÌNH — KHÔNG tả lại chiều cao/cân nặng/số đo/dáng/khuôn mặt; KHÔNG đọc lại số đo như báo cáo; nhưng mỗi scene PHẢI thêm 1–2 chi tiết thân thể/vẻ ngoài MỚI, cụ thể (đường nét, chất da, nếp vải, dấu vết, mùi, ánh sáng trên da) gắn với hành động hiện tại]'
+  done: ' [ĐÃ GIỚI THIỆU NGOẠI HÌNH — KHÔNG tả lại chiều cao/cân nặng/số đo/dáng/khuôn mặt; KHÔNG đọc lại số đo như báo cáo; nếu cần nhắc lại thì chỉ thêm 1–2 chi tiết thân thể/vẻ ngoài MỚI (không bắt buộc mỗi scene), cụ thể (đường nét, chất da, nếp vải, dấu vết, mùi, ánh sáng trên da) gắn với hành động hiện tại]'
 };
 /* V14.7.46: hồ sơ nhân vật VẮNG MẶT nhưng đang được nhắc như tài liệu ("nhận hồ sơ A", "đọc lý lịch của A"). */
 const DOSSIER_RE = /hồ sơ|lý lịch|tiểu sử|dossier|thông tin (?:về|của)|tài liệu (?:về|của)|báo cáo (?:về|của)/i;
@@ -855,7 +857,7 @@ function buildAdaptiveScenePlanPrompt(o) {
     'Số scene, chức năng và độ dài scene phải LINH HOẠT theo diễn biến; không dùng khuôn Scene 1 mở đầu, Scene 2 xung đột, Scene 3 cảnh nóng.',
     'Có thể gom nhiều beat vào một scene hoặc tách một beat thành nhiều scene nếu nhịp truyện cần.',
     'Không gán giờ cụ thể cho mọi scene và không tự đặt mã/số hiệu tài liệu mới trong beats/time; chỉ ghi giờ khi cốt truyện cần (hạn chót, cuộc hẹn).',
-    'Mỗi scene phải nối tự nhiên với scene trước và tạo thay đổi thật về thông tin, cảm xúc, quan hệ, mục tiêu hoặc hậu quả.',
+    'Mỗi scene nối tự nhiên với scene trước; thường đẩy một điều gì đó (thông tin, cảm xúc, quan hệ, mục tiêu, hậu quả), nhưng scene chậm hoặc tĩnh theo đúng ý Outline vẫn hợp lệ — không ép biến cố để đủ quy tắc.',
     (o.matureBlock ? o.matureBlock : 'Nếu có cảnh trưởng thành, chỉ đặt khi mạch truyện cần; cảnh đó phải có nhân vật trưởng thành, nhất quán thiết lập và hậu quả rõ.'),
     'Không thêm biến cố lớn ngoài brief/canon. Không tự biến nhân vật phụ/nhân vật mới thành tuyến chính nếu Outline/Arc không giao việc đó. Không đổi nghề, tài nguyên, địa vị hoặc mục tiêu sinh tồn của nhân vật chính.',
     o.chapterContract ? 'CHAPTER CONTRACT BẤT BIẾN — không được sửa các trường này:\n' + JSON.stringify(promptChapterContract(o.chapterContract)) : '',
@@ -1301,10 +1303,10 @@ function vietnameseNovelWritingPrompt() {
     '- Viết như sáng tác trực tiếp bằng tiếng Việt, không dịch từng chữ. Giữ POV, xưng hô, địa vị và giọng riêng từng nhân vật.',
     '- Mỗi lượt thoại có mục đích. Tách người nói thành đoạn riêng, ưu tiên đoạn ngắn-vừa dễ đọc trên điện thoại. Thoại có ẩn ý: né tránh, ngắt lời, nói lệch hoặc im lặng khi bị dồn; không giải thích cốt truyện hay cảm xúc thành lời thoại diễn thuyết.',
     '- Thể hiện cảm xúc bằng hành động, phản ứng cơ thể và chi tiết quan sát được, không liên tục gọi tên cảm xúc; xen câu ngắn và câu dài, không mở liên tiếp nhiều câu bằng cùng chủ ngữ.',
-    '- Mỗi scene có điều nhân vật muốn, vật cản, một lựa chọn có giá phải trả và một thay đổi (quyền lực, hiểu biết, niềm tin, nguy hiểm hoặc quan hệ); không viết thành chuỗi sự kiện liệt kê.',
+    '- Cảnh có thể có điều nhân vật muốn, vật cản, một lựa chọn có giá phải trả và một thay đổi (quyền lực, hiểu biết, niềm tin, nguy hiểm hoặc quan hệ) khi cảnh cần — không bắt buộc đủ ở mọi cảnh; cảnh chậm, tĩnh hay chỉ là đối thoại/nội tâm/không khí theo ý tác giả vẫn hợp lệ; không viết thành chuỗi sự kiện liệt kê.',
     '- Chi tiết cảm giác cụ thể và riêng của cảnh, không chỉ thị giác (mùi, âm thanh, xúc giác, nhiệt độ); không dùng sáo ngữ có sẵn.',
     '- Chậm nhịp ở khoảnh khắc nặng và để lại dư âm trước khi chuyển cảnh; nén nhịp ở phần chuyển tiếp.',
-    '- Kết cảnh bằng bước ngoặt, câu hỏi mở hoặc hậu quả đang tới; không kết bằng đoạn tóm tắt cảm xúc hay lời bình của người kể.',
+    '- Kết cảnh tự nhiên: có thể bằng bước ngoặt, câu hỏi mở, hậu quả đang tới hoặc một khoảnh khắc lặng; không kết bằng đoạn tóm tắt cảm xúc hay lời bình của người kể.',
     '- Không recap đầu chương nếu không cần; không chèn nhãn ngày giờ, tiêu đề scene, metadata hay ghi chú của AI vào văn xuôi.'
   ].join('\n');
 }
@@ -1418,6 +1420,7 @@ function buildAdaptiveSceneWritePrompt(o) {
   const s = o.scene || {}, limits = adaptiveChapterWordLimits(o.state || {});
   return [
     'VIẾT SCENE TIẾP NỐI bằng tiếng Việt; chỉ trả văn xuôi, không tiêu đề/giải thích.',
+    NATURAL_SCENE_ENGINE_BLOCK,
     vietnameseNovelWritingPrompt(),
     'Tổng chương ' + limits.minAccept + '–' + limits.maxAccept + ' từ; scene khoảng ' + s.targetWords + ' từ. Ưu tiên nhịp tự nhiên, không độn.',
     'CONTRACT:\n' + JSON.stringify(compactSceneContract(s)),
@@ -1427,6 +1430,7 @@ function buildAdaptiveSceneWritePrompt(o) {
     o.chapterContract ? 'CONTRACT COMPACT — scene chỉ được dùng cast, Arc và hướng đi trong contract:\n' + JSON.stringify(o.sceneScope ? sceneScopedContract(o.chapterContract) : promptChapterContract(o.chapterContract)) : '',
     sceneProfileWithAnchor(o.state, s, String(o.allowedCast || '').split(/\s*,\s*/)),
     dossierBlock(o.state, s),
+    o.plotBlock || '',   // V14.11.2: khối Plot Index truy xuất cho ĐÚNG scene này (cùng hàm với Client)
     NAMING_RULE,
     TIME_CODE_RULE,
     o.isOpeningScene ? chapterOpeningVariationBlock(o.state) : '',
@@ -1441,7 +1445,7 @@ function buildAdaptiveSceneWritePrompt(o) {
     o.previousTail ? (o.isOpeningScene
       ? 'ĐOẠN KẾT CHƯƠNG TRƯỚC — KHÓA CẢNH MỞ: phải nối đúng địa điểm, thời điểm và người đang có mặt. Nếu muốn chuyển từ đường phố/phòng/xe sang nơi khác, bắt buộc viết hành động di chuyển hoặc câu chuyển tự nhiên trước khi đổi cảnh; tuyệt đối không nhảy thẳng vào địa điểm mới:\n'
       : 'ĐUÔI SCENE TRƯỚC — nối tiếp, không lặp:\n') + compactSceneTail(o.previousTail, 2400) : 'Mở scene đầu chương.',
-    o.isOpeningScene && o.prevUnfinished ? UNFINISHED_SCENE_RULE : '',
+    o.prevUnfinished ? (o.isOpeningScene ? UNFINISHED_SCENE_RULE : UNFINISHED_PREV_SCENE_RULE) : '',
     isHotSceneDef(o.scene) ? HOT_SCENE_COMPLETION_RULE : '',
     hotLengthNote(o.state || {}, o.scene),   // V14.7.53
     o.stateDelta ? 'STATE DELTA:\n' + JSON.stringify(compactSceneStateDelta(o.stateDelta)) : '',
@@ -1739,7 +1743,7 @@ function pruneOrphanChapterMemory(st) {
 }
 function chapterCraftPlanBlock(st, chapterNumber) {
   const n = Math.max(1, Number(chapterNumber) || 1), L = [];
-  L.push('THAY ĐỔI QUAN HỆ (bắt buộc, mỗi chương một lần): trong beat [R] cuối ghi rõ AI mất gì / được gì / lộ gì với ai, khiến quan hệ giữa hai nhân vật khác đi so với đầu chương (quyền lực, niềm tin, nợ, bí mật). Thêm một chiêu/đạo cụ mới mà quan hệ không đổi thì KHÔNG tính.');
+  L.push('QUAN HỆ (không bắt buộc mỗi chương): chỉ khi Outline/diễn biến thật sự làm quan hệ hai nhân vật đổi thì ghi rõ trong beat [R] liên quan ai mất/được/lộ gì; chương không đổi quan hệ vẫn hợp lệ. Thêm đạo cụ/chiêu mới mà quan hệ không đổi thì không cần tính là thay đổi.');
   if (n % 3 === 0) L.push('HÀNH ĐỘNG TỰ QUYẾT ĐỊNH CỦA NHÂN VẬT NỮ (chương này): một nhân vật nữ tự CHỦ ĐỘNG làm một việc có mục tiêu riêng, không phải phản ứng theo lệnh Bùi Lạc — ví dụ chống cự có tính toán (thất bại hoặc có giá), thỏa hiệp đổi lấy thứ cô cần, giấu hoặc dò một bí mật, nhờ một người phụ. Việc đó phải để lại hậu quả cho kế hoạch của hắn.');
   const dr = mainThreadDrift(st, n);
   if (dr) L.push('MẠCH CHÍNH ĐÃ BỊ BỎ QUÊN ' + dr + ' chương liền (tu luyện/âm mưu hầu như không xuất hiện): chương này BẮT BUỘC có một beat [R] đẩy mạch chính tiến một bước thật — tu luyện có mốc tiến triển cụ thể hoặc âm mưu lộ ra một manh mối/hành động của kẻ thù — rồi mới tới phần còn lại.');
@@ -1885,8 +1889,8 @@ function matureChapterPlanBlock(o) {
       ? "- Kế hoạch PHẢI có ít nhất MỘT beat là CẢNH NÓNG. Ghi đúng cụm \"cảnh nóng\" trong beat, nêu 2 nhân vật tham gia (đều từ 18 tuổi, theo tên trong hồ sơ), địa điểm, tình huống đưa tới cảnh, và điều cảnh đó làm đổi (quan hệ/quyền lực/bí mật/hậu quả)."
       : "- Nên có một beat CẢNH NÓNG nếu quan hệ/tình huống đã tích tụ đủ; nếu có, ghi đúng cụm \"cảnh nóng\" trong beat và nêu 2 nhân vật tham gia (đều từ 18 tuổi).",
     "- Nếu brief/mệnh lệnh của người dùng không nhắc cảnh nóng: vẫn thêm beat này dưới dạng [S] (beat hỗ trợ, bám đúng tình huống và nhân vật đang có), KHÔNG tính là sự kiện chính thứ 4 và KHÔNG làm lệch các mốc A/B của brief. Cảnh nóng đặt SAU các mốc bắt buộc hoặc xen vào nhịp phù hợp.",
-    "- Mỗi cảnh nóng phải đổi hướng quan hệ hoặc thế lực, không lặp lại cảnh trước (đổi bối cảnh, tư thế, động lực, cảm xúc).",
-    "- Cảnh nóng có kháng cự/ép buộc/quyền lực: lên nhịp theo nấc (kháng cự → cơ thể phản bội → điểm gãy → day dứt); kẻ nắm quyền trì hoãn có chủ đích, KHÔNG để nhân vật đổ quá nhanh — điểm gãy đặt ở nửa sau cảnh (hoặc chương sau nếu Outline còn dài) trừ khi brief chỉ định khác; day dứt sau khi đổ phải có chỗ, không bỏ qua.",
+    "- Tránh lặp máy móc cảnh nóng trước (bối cảnh, động lực, cách kể); khi hợp thì để cảnh đổi hướng quan hệ hoặc để lại dư âm/hậu quả, không bắt buộc mọi cảnh phải đổi thế lực.",
+    "- Nhịp quan hệ/cảm xúc của cảnh nóng do Outline, tính cách, quá khứ, động cơ và hoàn cảnh hiện tại của nhân vật quyết định; KHÔNG áp một cung cố định cho mọi cảnh (có thể êm dịu, ngập ngừng, trêu đùa, dồn dập hoặc căng thẳng — tùy truyện). Các nhân vật đều trưởng thành và đồng thuận thể hiện qua hành vi của họ; xung đột trong truyện được kể như xung đột, không mặc định hành vi thiếu đồng thuận là đồng thuận.",
     "- Beat khác nằm GIỮA lúc đang quan hệ (tu luyện, hấp thụ linh khí, tin nhắn, người đi ngang...) KHÔNG được thành cảnh riêng chen giữa: ghi nó là chi tiết LỒNG trong chính cảnh nóng (cảm nhận/suy nghĩ/tiếng động) hoặc xếp SAU khi cảnh nóng kết thúc."
   ].join("\n");
 }
@@ -1900,12 +1904,13 @@ function chapterNeedsHeat(st) {
   const mf = normalizeChapterMatureFocus(st.chapterMatureFocus);
   return mf === 'primary';
 }
+/* V14.11.1: "thang khuất phục" (cung kháng cự → quy phục, cấm gọi chủ/tuyên thệ theo nấc) KHÔNG còn được đưa vào prompt. submissionLadder() chỉ còn đếm mức thân mật (dùng cho cổng gợi ý); mức này KHÔNG áp trần lên nhân vật. */
 const SUBMISSION_STAGES = [
   null,
-  'NẤC 1 — CHỐNG ĐỐI: còn căm ghét/sợ/tính toán trả đũa; bị ép từng bước nhỏ; cơ thể có phản ứng nhưng miệng và lý trí vẫn cự tuyệt; KHÔNG gọi chủ, KHÔNG thề phục tùng, KHÔNG chủ động xin.',
-  'NẤC 2 — GIẰNG XÉ: cơ thể phản bội nhiều hơn, bắt đầu bị cuốn nhưng tự dằn vặt, vẫn tìm cách chống/giữ thể diện; có thể nhượng bộ có điều kiện; KHÔNG tự nguyện hoàn toàn, KHÔNG tuyên thệ.',
-  'NẤC 3 — PHỤ THUỘC: thèm khát/lệ thuộc rõ, đôi lúc chủ động nhưng còn xấu hổ, ghen, toan tính hoặc gượng cứng ngoài mặt; vẫn có phản kháng nhỏ.',
-  'NẤC 4 — QUY PHỤC: được phép tự nguyện, chủ động, gọi chủ/tuyên thệ; vẫn giữ tính cách riêng, không biến thành con rối.'
+  'mức thân mật 1 — mới quen/dè dặt',
+  'mức thân mật 2 — đã có tiếp xúc thân mật, còn ngập ngừng',
+  'mức thân mật 3 — gắn bó rõ',
+  'mức thân mật 4 — thân mật tự nhiên, chủ động'
 ];
 function submissionStageFor(chaptersSince, encounters) {
   const byCh = chaptersSince < 2 ? 1 : chaptersSince < 5 ? 2 : chaptersSince < 10 ? 3 : 4;
@@ -1930,12 +1935,8 @@ function submissionLadder(st, chapterNumber, priorChapters) {
   });
   return out.slice(0, 5);
 }
-function submissionLadderBlock(st, chapterNumber, priorChapters) {
-  const l = submissionLadder(st, chapterNumber, priorChapters); if (!l.length) return '';
-  return 'THANG KHUẤT PHỤC (chống đổ quá nhanh) — mỗi nhân vật chỉ được tiến TỐI ĐA tới nấc cho phép, mỗi chương chỉ nhích tối đa 1 nấc nhỏ, không nhảy cóc:\n'
-    + l.map(x => '- ' + x.name + ': cho phép tới ' + SUBMISSION_STAGES[x.stage]).join('\n')
-    + '\nKẻ nắm quyền trì hoãn có chủ đích; nhân vật nữ phải giữ chính kiến, tính cách và lý do riêng; mỗi lần khuất phục thêm một chút phải có cái giá/hậu quả cụ thể.';
-}
+/* V14.11.1: giữ tên hàm để tương thích (client/worker/test gọi); trả '' — nhịp quan hệ do Outline, tính cách và ý đồ tác giả quyết định, không có thang cưỡng chế mặc định. */
+function submissionLadderBlock(st, chapterNumber, priorChapters) { return ''; }
 const NOVELTY_AXES = [
   ['dùng miệng', /bú |ngậm|liếm/i], ['trói/bịt mắt/còng', /trói|còng|bịt mắt|dây lụa/i],
   ['vòng cổ/xích/bò bằng bốn chân', /vòng cổ|xích|\bbò\b/i], ['dụng cụ rung/điều khiển từ xa', /trứng rung|điều khiển từ xa/i],
@@ -1951,7 +1952,7 @@ function noveltyLedger(st, priorChapters) {
 function noveltyLedgerBlock(st, priorChapters) {
   const n = noveltyLedger(st, priorChapters);
   if (!n.used.length && !n.fresh.length) return '';
-  return 'SỔ LEO THANG (mỗi cảnh nóng phải thêm ÍT NHẤT MỘT yếu tố mới: đạo cụ, địa điểm hoặc nấc quyền lực; không lặp nguyên cảnh cũ, không lặp đoạn văn):'
+  return 'SỔ THAM KHẢO ĐA DẠNG (chỉ để tránh lặp máy móc; KHÔNG bắt buộc mỗi cảnh phải thêm yếu tố mới; không lặp nguyên cảnh cũ/đoạn văn):'
     + (n.used.length ? '\n- Đã dùng: ' + n.used.join('; ') : '')
     + (n.fresh.length ? '\n- Chưa dùng (ưu tiên chọn 1): ' + n.fresh.join('; ') : '');
 }
@@ -1963,11 +1964,11 @@ function matureScenePlanBlock(st, chapterNumber, priorChapters) {
   const parts = [
     'LỊCH CẢNH NÓNG (truyện người lớn 18+, Trọng tâm = ' + mf.toUpperCase() + '):',
     primary
-      ? '- Chương này BẮT BUỘC có ít nhất MỘT scene là CẢNH NÓNG chính (targetWords ≥ 2000): ghi đúng cụm "cảnh nóng" trong beats, nêu 2 nhân vật tham gia (đều ≥18 tuổi, đúng tên hồ sơ), địa điểm, tình huống dẫn tới, và điều cảnh đó làm đổi quan hệ/thế lực. Nếu cốt truyện chương có nhiều tình huống thì chọn tình huống hợp nhất để đặt cảnh nóng; không bỏ cảnh nóng để nhường chỗ cho đoạn dẫn truyện. Cảnh nóng chiếm khoảng 40–60% độ dài chương (các đoạn dẫn/âm mưu đặt trước hoặc sau, chương kết bằng móc nối như tin nhắn/cuộc gọi của kẻ thù).'
+      ? '- Chương này BẮT BUỘC có ít nhất MỘT scene là CẢNH NÓNG chính (targetWords ≥ 2000): ghi đúng cụm "cảnh nóng" trong beats, nêu 2 nhân vật tham gia (đều ≥18 tuổi, đúng tên hồ sơ), địa điểm, tình huống dẫn tới, và (nếu Outline có ý đồ) điều cảnh đó tác động tới quan hệ/diễn biến. Nếu cốt truyện chương có nhiều tình huống thì chọn tình huống hợp nhất để đặt cảnh nóng; không bỏ cảnh nóng để nhường chỗ cho đoạn dẫn truyện. Cảnh nóng chiếm khoảng 40–60% độ dài chương (các đoạn dẫn/âm mưu đặt trước hoặc sau, chương kết bằng móc nối như tin nhắn/cuộc gọi của kẻ thù).'
       : '- Nên có cảnh nóng nếu quan hệ đã tích tụ đủ; nếu có thì ghi cụm "cảnh nóng" trong beats và nêu 2 nhân vật (≥18).',
     '- Nếu Arc/Outline không nhắc cảnh nóng: vẫn thêm dưới dạng beat hỗ trợ [S] bám đúng tình huống và nhân vật đang có; không lệch mốc chính của Arc.',
-    '- Mỗi cảnh nóng phải đổi bối cảnh, động lực hoặc thế lực so với cảnh trước, và có hậu quả sau cảnh.',
-    '- Cảnh nóng có kháng cự/quyền lực: lên nhịp theo nấc (kháng cự → cơ thể phản bội → điểm gãy → day dứt); điểm gãy đặt nửa sau cảnh, không đổ ngay.'
+    '- Tránh lặp máy móc cảnh nóng trước (bối cảnh, động lực, cách kể); khi hợp thì để lại dư âm/hậu quả, không bắt buộc mọi cảnh phải đổi thế lực.',
+    '- Nhịp quan hệ/cảm xúc của cảnh nóng do Outline, tính cách, quá khứ, động cơ và hoàn cảnh hiện tại của nhân vật quyết định; KHÔNG áp một cung cố định cho mọi cảnh (có thể êm dịu, ngập ngừng, trêu đùa, dồn dập hoặc căng thẳng — tùy truyện). Các nhân vật đều trưởng thành và đồng thuận thể hiện qua hành vi của họ; xung đột trong truyện được kể như xung đột, không mặc định hành vi thiếu đồng thuận là đồng thuận.'
   ];
   const nov = noveltyLedgerBlock(st, priorChapters);
   if (nov) parts.push(nov);
@@ -1990,7 +1991,7 @@ function injectHotBeat(graph, st, chapterContract) {
   let idx = graph.scenes.findIndex(sc => (sc.characters || []).some(n => normalizeName(n) === normalizeName(pn)) && (sc.characters || []).some(n => normalizeName(n) === normalizeName(mc)));
   if (idx < 0) idx = graph.scenes.length - 1;
   const sc = graph.scenes[idx];
-  sc.beats = (sc.beats || []).concat(['[S] cảnh nóng giữa ' + mc + ' và ' + pn + ' (đều trưởng thành, đồng thuận): chọn MỘT mục đích khác các cảnh nóng trước (đổi quan hệ, thử lòng tin, xung đột/ghen tuông bộc phát, tiết lộ điều giấu, hệ quả đời thường, áp lực bên ngoài); cảnh phải đổi được một điều cụ thể']);
+  sc.beats = (sc.beats || []).concat(['[S] cảnh nóng giữa ' + mc + ' và ' + pn + ' (đều trưởng thành, đồng thuận): mục đích do Outline/tính cách quyết định (có thể chỉ là ham muốn, thân mật, thử lòng tin, xung đột, hệ quả đời thường…); tránh lặp máy móc cảnh nóng trước, không bắt buộc phải đổi điều gì']);
   sc.characters = Array.from(new Set([].concat(sc.characters || [], [mc, pn])));
   sc.targetWords = Math.max(Number(sc.targetWords) || 0, 2000);
   graph.heatInjected = true;
@@ -2046,6 +2047,7 @@ function parseCharacterFill(obj, keys) {
 }
 function applyCharacterFill(c, fill) {
   const done = []; if (!c || !fill) return done;
+  if (c.profileLocked === true) return done;   // V14.11.2: hồ sơ đã khóa — AI không điền thêm
   Object.keys(fill).forEach(k => { if (!String(c[k] != null ? c[k] : '').trim() && String(fill[k] || '').trim()) { c[k] = fill[k]; done.push(k); } });
   if (done.length) { c.aiFilledFields = Array.from(new Set((c.aiFilledFields || []).concat(done))); }
   return done;
@@ -2445,7 +2447,55 @@ function endsMidScene(text) {
   if (/[;,:—]\s*[.…]*\s*$/.test(tail)) return true;
   return /(?:^|[\s;,—])(?:rồi|và|nhưng|khi|để|thì|mà|như|của|với|còn|nên|vì|nếu|lúc|trong khi)\s*[.…]+\s*$/i.test(tail);
 }
-const UNFINISHED_SCENE_RULE = 'CHƯƠNG TRƯỚC DỪNG GIỮA CẢNH (câu cuối bỏ lửng): đây là cảnh ĐANG DIỄN RA, chưa tới cao trào/dư âm. Scene mở đầu PHẢI tiếp tục đúng khoảnh khắc đó, cùng cường độ, cùng mức chi tiết giác quan và cùng nhịp chậm như đoạn trước; KHÔNG tóm tắt, KHÔNG chốt nhanh cho xong trong vài trăm từ. Cho cảnh đi trọn nhịp: tiếp diễn → leo thang → cao trào → dư âm/hậu quả, rồi mới sang diễn biến mới của chương.';
+/* V14.11.0: NATURAL SCENE ENGINE — thứ tự ưu tiên chỉ dẫn + nguyên tắc viết tự nhiên (một nguồn dùng chung cho Client và Worker). */
+const NATURAL_SCENE_ENGINE_BLOCK = 'NATURAL SCENE ENGINE — thứ tự ưu tiên khi các chỉ dẫn va nhau: (1) TÍNH TOÀN VẸN TRUYỆN: Canon, hồ sơ nhân vật, luật thế giới, timeline, quan hệ, ý đồ tác giả (Outline/Kế hoạch/Mệnh lệnh); (2) TỰ DO SÁNG TẠO: giọng kể, nhịp, thoại, tâm lý, cấu trúc cảnh do bạn chọn theo ngữ cảnh; (3) GỢI Ý TAY NGHỀ (các danh sách kỹ thuật trong prompt) chỉ là gợi ý — dùng khi hợp, không bắt buộc đủ trong mỗi cảnh; (4) CHẤT LƯỢNG ĐẦU RA: không lặp máy móc, không tự mâu thuẫn, không sai nhân vật. Viết như tiểu thuyết chứ không làm checklist: mỗi cảnh một nhịp riêng, không biến mọi cảm xúc thành lời giải thích, không lặp thông tin người đọc đã biết, không cố tạo cao trào hay tình tiết chỉ để đủ độ dài, không tự đổi tính cách/mục đích/giới hạn nhân vật. Cảnh người lớn chỉ gồm nhân vật từ 18 tuổi trở lên và sự đồng thuận thể hiện bằng hành vi của họ.';
+/* V14.11.0: SCENE LIFECYCLE. Generation Completion (model hết lượt gọi) ≠ Narrative Completion (cảnh đã đạt mục đích kể).
+   ACTIVE = đang sinh (trạng thái tạm); PAUSED = tác giả chủ ý dừng; CONTINUABLE = dừng sạch giữa hành vi, có thể nối ở scene/chương sau; COMPLETED = đã xong; INTERRUPTED = bị cắt thật (token/timeout/API/suy biến/đuôi cụt) → mới cần phục hồi. */
+const SCENE_LIFECYCLE = Object.freeze({ ACTIVE: 'ACTIVE', PAUSED: 'PAUSED', CONTINUABLE: 'CONTINUABLE', COMPLETED: 'COMPLETED', INTERRUPTED: 'INTERRUPTED' });
+/* V14.11.1: ý đồ luồng cảnh do TÁC GIẢ ghi RÕ (không suy từ outline chung chung): 'continue' = giữ/tiếp tục chính scene này; 'transition' = kết cảnh/sang beat-cảnh kế; 'none' = không có chỉ dẫn.
+   Chỉ dẫn cấp scene (handoff/purpose/beats/mustChange) áp cho scene đó; chỉ dẫn cấp chương (Outline/Kế hoạch/Mệnh lệnh) chỉ áp cho scene CUỐI chương. Cảnh nóng và không nóng dùng chung. */
+const SCENE_CONTINUE_INTENT_RE = /chưa (?:kết thúc|xong|có kết luận|tới cao trào|đến cao trào|dứt)|còn dang dở|(?:nối tiếp|tiếp tục|còn tiếp)[^.\n]{0,40}(?:chương sau|scene sau|cảnh sau|lượt sau|chương kế)|(?:chương|lượt|scene|cảnh) sau[^.\n]{0,30}(?:tiếp|nối)|kết giữa cảnh|giữ nguyên (?:cảnh|scene)|tiếp tục (?:cảnh|scene) này|giai đoạn\s*\d+\s*\/\s*\d+|dừng (?:ở|giữa|lại ở)[^.\n]{0,40}(?:chưa|nối|tiếp)|cảnh (?:này )?(?:kéo dài|còn tiếp)|kéo dài sang/i;
+const SCENE_TRANSITION_INTENT_RE = /(?:kết thúc|khép lại|chấm dứt) (?:cuộc|cảnh|scene|đối thoại|trò chuyện|tranh luận|thẩm vấn)|(?:chuyển|sang) (?:cảnh|beat|địa điểm|sang)\b|cảnh (?:này )?(?:kết thúc|khép)|kết bằng cao trào|(?:rời|đi) (?:sang|tới|đến) [^.\n]{2,30}(?:rồi|để)/i;
+function sceneFlowIntent(st, scene, isFinal) {
+  const sc = scene || {}, x = st || {};
+  const own = [sc.handoff, sc.purpose, sc.mustChange].concat(Array.isArray(sc.beats) ? sc.beats : []).map(v => String(v || '')).join('\n');
+  const chap = isFinal ? [x.chapterOutline, x.nextChapterHint, x.directive].map(v => String(v || '')).join('\n') : '';
+  const hay = own + '\n' + chap;
+  if (SCENE_CONTINUE_INTENT_RE.test(hay)) return 'continue';
+  if (SCENE_TRANSITION_INTENT_RE.test(own) || (isFinal && SCENE_TRANSITION_INTENT_RE.test(chap))) return 'transition';
+  return 'none';
+}
+/* Đa tín hiệu: (1) hỏng/cắt thật → INTERRUPTED; (2) tác giả ghi rõ 'continue' → PAUSED (kể cả cảnh KHÔNG nóng); (3) tác giả ghi rõ chuyển cảnh → COMPLETED;
+   (4) mục tiêu Outline của scene ĐÃ được kiểm và còn thiếu → CONTINUABLE(objective_incomplete); (5) cảnh nóng dừng sạch chưa cao trào → CONTINUABLE; (6) còn lại COMPLETED.
+   Không đánh dấu dở chỉ vì câu cuối ngắn/thoại mở/nhịp chậm; không đánh dấu xong chỉ vì có dấu chấm — chỉ là KHÔNG có tín hiệu nào cho thấy còn dở. */
+function classifySceneLifecycle(o) {
+  const x = o || {}, text = String(x.text || '').trim(), L = SCENE_LIFECYCLE;
+  const mk = (state, reason) => ({ state, reason, needsRecovery: state === L.INTERRUPTED });
+  if (x.timedOut) return mk(L.INTERRUPTED, 'timeout');
+  if (x.apiError) return mk(L.INTERRUPTED, 'api_error');
+  if (!text) return mk(L.INTERRUPTED, 'empty_output');
+  if (x.truncated) return mk(L.INTERRUPTED, 'token_limit');
+  if (x.degenerate) return mk(L.INTERRUPTED, 'degenerate_output');
+  if (!/[.!?…"”»)]\s*$/.test(text.slice(-160))) return mk(L.INTERRUPTED, 'cut_tail');
+  const flow = x.flow || (x.intent ? 'continue' : 'none');
+  if (flow === 'continue') return mk(L.PAUSED, 'author_continue');
+  if (flow === 'transition') return mk(L.COMPLETED, 'author_transition');
+  if (x.objectiveIncomplete) return mk(L.CONTINUABLE, 'objective_incomplete');
+  if (hotActOpen(text)) return mk(L.CONTINUABLE, 'open_act_clean_stop');
+  return mk(L.COMPLETED, 'closed');
+}
+/* Scene kế/chương sau có phải nối tiếp cảnh dở không: chỉ khi tác giả chủ ý dừng (PAUSED) hoặc cảnh dừng sạch giữa hành vi; objective_incomplete chỉ cảnh báo, không ép scene sau "tiếp tục". */
+function lifecycleCarriesOver(state, reason) { return state === SCENE_LIFECYCLE.PAUSED || (state === SCENE_LIFECYCLE.CONTINUABLE && reason === 'open_act_clean_stop'); }
+function chapterEndsUnfinished(ch) {
+  const c = ch || {}, ad = c.adaptiveStats || {};
+  return endsMidScene(String(c.text || '')) || hotActOpen(String(c.text || '')) || lifecycleCarriesOver(ad.chapterLifecycle, ad.chapterLifecycleReason);
+}
+const CONTINUITY_GUARD_RULE = 'GIỮ MẠCH THỜI GIAN/ĐỊA ĐIỂM (continuity guard CÓ ĐIỀU KIỆN, không phải luật tuyệt đối): khi cảnh còn đang diễn ra, mặc định ở lại đúng thời điểm và địa điểm đó, không nhảy giờ hay đổi chỗ làm đứt mạch. Được chuyển khi Outline/Kế hoạch chỉ dẫn, tác giả yêu cầu, cảnh đã làm xong chức năng của nó, hoặc chuyển cảnh là lựa chọn kể chuyện hợp lý và có đoạn nối tự nhiên.';
+const UNFINISHED_PREV_SCENE_RULE = 'SCENE TRƯỚC DỪNG GIỮA CẢNH (chủ ý, chưa khép): tiếp tục đúng hành động và ngữ cảnh đó — cùng địa điểm, thời điểm, mức chi tiết; không mở lại sự kiện đã kết thúc, không lặp đoạn trước, không tóm tắt lại, không viết kết/dư âm thay cho scene trước và không tạo kết thúc giả chỉ để hoàn tất lượt viết. Không ép nhân vật phải có biến chuyển mới: được tiếp tục một khoảnh khắc đang diễn ra (đối thoại, nội tâm, quan sát, không khí, im lặng, phản ứng) nếu đó là lựa chọn kể chuyện hợp lý. Khi scene này đã làm xong chức năng thì được sang beat kế hoặc chuyển cảnh; nếu kế hoạch ghi địa điểm khác, nối bằng một câu cầu nối ngắn.';
+/* V14.10.4: người dùng ghi ý 'cảnh còn tiếp' trong Outline/Kế hoạch/Mệnh lệnh → không ép cao trào. */
+const HOT_CONTINUE_INTENT_RE = /chưa (?:kết thúc|xong|tới cao trào|đến cao trào|cao trào)|(?:nối tiếp|tiếp tục|còn tiếp)[^.\n]{0,40}(?:chương sau|scene sau|cảnh sau|chương kế)|chương sau[^.\n]{0,30}(?:tiếp|nối)|kết giữa cảnh|dừng (?:ở|giữa|lại ở)[^.\n]{0,40}(?:chưa|nối|tiếp)|giai đoạn\s*\d+\s*\/\s*\d+|cảnh (?:này )?(?:kéo dài|còn tiếp)|kéo dài sang/i;
+function hotContinueIntent(st) { const x = st || {}; return HOT_CONTINUE_INTENT_RE.test([x.chapterOutline, x.nextChapterHint, x.directive].map(v => String(v || '')).join('\n')); }
+const UNFINISHED_SCENE_RULE = 'CHƯƠNG TRƯỚC DỪNG GIỮA CẢNH (đang diễn ra, chưa khép): scene mở đầu tiếp tục đúng khoảnh khắc đó — cùng địa điểm, cùng cường độ, mức chi tiết và nhịp như đoạn trước; KHÔNG tóm tắt lại chương trước, KHÔNG chốt nhanh cho xong trong vài trăm từ, không mở lại sự kiện đã kết thúc, không lặp đoạn trước, không tạo kết thúc giả. Đi tiếp đúng nhịp tự nhiên: chỉ viết cao trào/khép cảnh khi Outline/Kế hoạch ghi rõ hoặc mạch đã tự tới đó; nếu mạch còn dài thì được tiếp tục và dừng ở một nhịp tự nhiên khác. Không ép phải có thay đổi mới ở mỗi chương hay mỗi lượt: được tiếp tục một khoảnh khắc đang diễn ra (đối thoại, nội tâm, quan sát, không khí, im lặng) nếu hợp lý. Khi cảnh đã làm xong chức năng thì được sang beat kế hoặc chuyển cảnh có đoạn nối tự nhiên.';
 /* V14.7.53: CẢNH NÓNG BỊ BỎ DỞ. Scene dừng theo checklist beat (và "dừng ở handoff") nên hành vi đang diễn ra (vd. bị bắt bú) bị ngắt/nhảy giờ trước khi tới cao trào + dư âm. */
 const HOT_CORE_RE = /cặc|lồn|dương vật|âm đạo|âm vật|hột le|nhũ hoa|bầu vú|núm vú/i;
 const HOT_ACT_RE = /liếm|mút|thúc|địt|đụ|nứng|cắm|đâm|dập|rên|ngậm|nuốt|ép sâu|rút ra|đẩy vào/gi;
@@ -2473,7 +2523,8 @@ function rulesBlockStatus(text) {
   const n = String(text || "").length;
   return { chars: n, max: RULES_BLOCK_MAX_CHARS, truncated: n > RULES_BLOCK_MAX_CHARS, usedPct: Math.round(Math.min(n, RULES_BLOCK_MAX_CHARS) / n * 100) || 100 };
 }
-const HOT_SCENE_COMPLETION_RULE = 'CẢNH NÓNG PHẢI ĐI TRỌN MỘT VÒNG TRONG CHÍNH SCENE NÀY: tiếp diễn → leo thang → cao trào → dư âm NGẮN ngay tại chỗ (có thể chỉ một–hai câu, một chi tiết, hoặc cắt ở hệ quả đẩy truyện đi tiếp; không cần chăm sóc/trò chuyện sau cảnh). Nếu có biến cố chen ngang (bước chân, điện thoại, người đi ngang) thì viết phản ứng TẠI CHỖ (nín thở, khựng lại), khi nguy cơ qua đi PHẢI viết tiếp hành vi đang dở tới cao trào. TUYỆT ĐỐI không nhảy giờ ("vài phút sau", "đã đi lên tầng…"), không đổi địa điểm, không tóm tắt, không bỏ ngang để sang việc khác trước khi cảnh này khép lại.';
+const HOT_SCENE_FINISH_RULE = 'CẢNH NÓNG PHẢI ĐI TRỌN MỘT VÒNG TRONG CHÍNH SCENE NÀY (chỉ áp dụng cho lượt PHỤC HỒI cảnh bị cắt): tiếp diễn → leo thang → cao trào → dư âm NGẮN ngay tại chỗ (có thể chỉ một–hai câu, một chi tiết, hoặc cắt ở hệ quả đẩy truyện đi tiếp; không cần chăm sóc/trò chuyện sau cảnh). Nếu có biến cố chen ngang (bước chân, điện thoại, người đi ngang) thì viết phản ứng TẠI CHỖ (nín thở, khựng lại), khi nguy cơ qua đi thì viết tiếp hành vi đang dở. Không tóm tắt cho xong. GIỮ MẠCH THỜI GIAN/ĐỊA ĐIỂM (continuity guard CÓ ĐIỀU KIỆN, không phải luật tuyệt đối): khi cảnh còn đang diễn ra, mặc định ở lại đúng thời điểm và địa điểm đó, không nhảy giờ hay đổi chỗ làm đứt mạch. Được chuyển khi Outline/Kế hoạch chỉ dẫn, tác giả yêu cầu, cảnh đã làm xong chức năng của nó, hoặc chuyển cảnh là lựa chọn kể chuyện hợp lý và có đoạn nối tự nhiên.';
+const HOT_SCENE_COMPLETION_RULE = 'CẢNH NÓNG VIẾT THEO NHỊP TỰ NHIÊN, KHÔNG ÉP KHÉP TRỌN: viết hành vi đang diễn ra đúng tốc độ của nó (tiếp diễn → leo thang), không vội lao tới cao trào cho xong. Cách kết cảnh, theo thứ tự ưu tiên: (1) Outline/Kế hoạch/Mệnh lệnh nói cảnh này CÒN TIẾP (chưa kết thúc, nối tiếp ở scene/chương sau, giai đoạn x/y, dừng ở…) → dừng ở một nhịp tự nhiên, KHÔNG viết cao trào, KHÔNG viết dư âm hay lời chốt; (2) Outline/Kế hoạch ghi rõ cao trào/kết thúc → viết tới cao trào rồi dư âm NGẮN ngay tại chỗ (một–hai câu hoặc một chi tiết; không cần chăm sóc/trò chuyện sau cảnh); (3) không ghi gì → tự quyết theo mạch: nếu hành vi đã tới cao trào thì khép bằng dư âm NGẮN; nếu chưa thì được dừng giữa chừng. Khi dừng giữa chừng, dừng ở MỘT khoảnh khắc cụ thể đang diễn ra (một hành động, một lời, một cảm giác), KHÔNG câu tổng kết, KHÔNG tạo kết thúc giả chỉ để hoàn tất lượt viết. Được tiếp tục một khoảnh khắc đang diễn ra nếu đó là lựa chọn kể chuyện hợp lý: không bắt buộc mỗi lượt phải có thay đổi hành động, cảm xúc, tư thế hay tình tiết mới; chỉ cần không lặp máy móc đoạn trước. Nếu có biến cố chen ngang (bước chân, điện thoại, người đi ngang) thì viết phản ứng TẠI CHỖ (nín thở, khựng lại). Không tóm tắt cho xong. GIỮ MẠCH THỜI GIAN/ĐỊA ĐIỂM (continuity guard CÓ ĐIỀU KIỆN, không phải luật tuyệt đối): khi cảnh còn đang diễn ra, mặc định ở lại đúng thời điểm và địa điểm đó, không nhảy giờ hay đổi chỗ làm đứt mạch. Được chuyển khi Outline/Kế hoạch chỉ dẫn, tác giả yêu cầu, cảnh đã làm xong chức năng của nó, hoặc chuyển cảnh là lựa chọn kể chuyện hợp lý và có đoạn nối tự nhiên.';
 /* V14.7.54: scene SỤP GIỮA CHỪNG rồi bị cắt còn ~1/3 → các beat nửa sau (cao trào, dư âm, điểm gãy, nhiệm vụ mới) mất hẳn và vá cục bộ không chèn nổi. Viết tiếp đúng phần còn thiếu bằng MỘT lượt (model chính, nhiệt thấp). */
 function buildSalvageContinuePrompt(o) {
   const sc = o.scene || {}, beats = [String(sc.mustChange || '')].concat(Array.isArray(sc.beats) ? sc.beats : []).map(x => String(x).replace(/\s+/g, ' ').trim().slice(0, 220)).filter(Boolean);
@@ -2514,7 +2565,7 @@ function buildSceneContinuationPrompt(o) {
 function buildHotFinishPrompt(o) {
   const tail = String(o.text || '').slice(-2200), cast = Array.isArray(o.scene && o.scene.characters) ? o.scene.characters.join(', ') : '';
   return ['CẢNH NÓNG ĐANG DỞ — chỉ viết PHẦN TIẾP THEO (300–600 từ) nối NGAY sau câu cuối của đoạn dưới, cùng địa điểm, cùng thời điểm, cùng nhịp và mức chi tiết giác quan.',
-    cast ? 'Nhân vật tại cảnh: ' + cast + '.' : '', HOT_SCENE_COMPLETION_RULE,
+    cast ? 'Nhân vật tại cảnh: ' + cast + '.' : '', HOT_SCENE_FINISH_RULE,
     componentsBlockForScene(o, o.scene, 'continue'),   // V14.9.9 (C-1)
     'Hành vi đang dở phải đi tiếp tới cao trào và dư âm. Kết ở dư âm (hơi thở, run rẩy, im lặng…), KHÔNG kết chương, KHÔNG kể scene sau, KHÔNG lặp lại đoạn đã có, tiếng Việt có dấu, câu độ dài vừa phải, không ghi chú ngoài văn xuôi.',
     'ĐOẠN CUỐI HIỆN CÓ:\n' + tail, 'PHẦN TIẾP THEO (chỉ văn xuôi):'].filter(Boolean).join('\n\n');
@@ -2952,8 +3003,8 @@ function outlineMaturePrompt(st, total) {
     (primary
       ? "- Outline này PHẢI có khoảng " + lo + "–" + hi + " trong " + n + " chương là chương có cảnh nóng (cảnh nóng là trọng tâm của chương đó, vẫn có diễn biến cốt truyện trước/sau). Không được viết thành outline thuần tình tiết thường."
       : "- Outline nên có khoảng " + lo + "–" + hi + " trong " + n + " chương có cảnh nóng, đặt ở chỗ quan hệ/quyền lực/tình huống đã tích tụ tới mức hợp lý; các chương còn lại là cốt truyện."),
-    "- Chương có cảnh nóng: beat PHẢI chứa đúng cụm \"cảnh nóng\", nêu rõ 2 nhân vật tham gia (theo tên trong Story Bible), tình huống đưa tới cảnh, và điều cảnh đó làm THAY ĐỔI (quan hệ, quyền lực, bí mật, hậu quả hoặc quyết định). Tối đa 3 câu. Outline chỉ là kế hoạch: KHÔNG tả chi tiết tình dục trong beat.",
-    "- Các cảnh nóng không được lặp nhau: mỗi cảnh một tình huống và một mức thay đổi quan hệ khác nhau, tăng dần theo mạch truyện.",
+    "- Chương có cảnh nóng: beat PHẢI chứa đúng cụm \"cảnh nóng\", nêu rõ 2 nhân vật tham gia (theo tên trong Story Bible), tình huống đưa tới cảnh, và (nếu Outline có ý đồ) điều cảnh đó tác động tới diễn biến; không bắt buộc phải có thay đổi. Tối đa 3 câu. Outline chỉ là kế hoạch: KHÔNG tả chi tiết tình dục trong beat.",
+    "- Các cảnh nóng nên tránh lặp máy móc nhau (tình huống, bối cảnh, cách kể); mức độ thân mật và quan hệ do Outline và tính cách nhân vật quyết định, không bắt buộc leo thang hay đổi quan hệ ở mỗi cảnh.",
     ageGuardPrompt(st),
     "- Nhân vật không ghi tuổi trong hồ sơ được coi là người lớn. Nhân vật có tuổi dưới 18 hoặc được mô tả như học sinh/trẻ em KHÔNG được tham gia cảnh nóng."
   ].join("\n");
@@ -3604,13 +3655,14 @@ function evaluateReview(obj, opts) {
   if (obj.unauthorizedImportantCharacter) hard.push("Có nhân vật mới quan trọng không được outline/brief cho phép.");
   if (obj.knowledgeViolation) hard.push("Vi phạm Knowledge Ledger / nhân vật biết thông tin chưa thể biết.");
   if (obj.retcon) hard.push("Có dấu hiệu retcon canon đã xác nhận.");
+  const softCreative = [];
   if (obj.stagnation) {
     const sn = (Array.isArray(obj.stagnationNotes) ? obj.stagnationNotes : []).slice(0, 2).map(x => typeof x === "string" ? x : (x && (x.description || x.problem)) || "").filter(Boolean).join(" | ");
-    hard.push("Chương dậm chân tại chỗ: cảnh lặp/kéo dài, cuối chương không có thay đổi nào so với đầu chương" + (sn ? ": " + sn : "."));
+    softCreative.push("Gợi ý (không bắt buộc, không tự viết lại): chương ít biến chuyển hoặc có cảnh lặp/kéo dài" + (sn ? ": " + sn : ".") + " Chương thiên về sinh hoạt/đối thoại/tâm lý/không khí vẫn hợp lệ nếu đó là ý đồ.");
   }
   if (obj.arcStall) {
     const an2 = (Array.isArray(obj.arcNotes) ? obj.arcNotes : []).slice(0, 2).map(x => typeof x === "string" ? x : (x && (x.description || x.problem)) || "").filter(Boolean).join(" | ");
-    hard.push("Chương không đưa Arc/Outline tiến thêm bước nào (không làm việc bắt buộc của giai đoạn)" + (an2 ? ": " + an2 : "."));
+    softCreative.push("Gợi ý (không bắt buộc, không tự viết lại): chương có vẻ chưa đẩy Arc/Outline tiến thêm — chỉ cần xử lý nếu đó không phải ý đồ nhịp chậm; beat bắt buộc của Outline vẫn được kiểm riêng" + (an2 ? ": " + an2 : "."));
   }
   const sceneWarn = [];
   if (obj.sceneViolation) {
@@ -3632,7 +3684,7 @@ function evaluateReview(obj, opts) {
     const ga = (Array.isArray(obj.genderAnatomyNotes) ? obj.genderAnatomyNotes : []).slice(0, 3).map(x => typeof x === "string" ? x : (x && (x.description || x.problem || x.character)) || "").filter(Boolean).join(" | ");
     hard.push("Nhầm giải phẫu/đặc điểm sinh học giữa các giới theo hồ sơ nhân vật" + (ga ? ": " + ga : "."));
   }
-  const timeWarn = [];
+  const timeWarn = softCreative.slice();   // V14.11.2: gợi ý sáng tác chỉ là cảnh báo, không bao giờ thành lỗi nặng/viết lại tự động
   /* V14.2: văn "liệt kê hành động" và kết chương không có móc chỉ là CẢNH BÁO mềm (không chặn Sync); dùng để gợi ý sửa/viết lại tay. */
   if (obj.listLikeProse) {
     const ln = (Array.isArray(obj.listLikeNotes) ? obj.listLikeNotes : []).slice(0, 2).map(x => typeof x === "string" ? x : (x && (x.description || x.problem)) || "").filter(Boolean).join(" | ");
@@ -3951,9 +4003,9 @@ function normalizeStoryControl(st) {
 function progressRulesPrompt(st) {
   const mf = normalizeChapterMatureFocus(st && st.chapterMatureFocus);
   return [
-    "TIẾN TRIỂN BẮT BUỘC (chống dậm chân tại chỗ):",
-    "- Cuối chương, ít nhất MỘT điều phải đã THAY ĐỔI so với đầu chương: quan hệ giữa các nhân vật, thông tin/bí mật được lộ, quyền lực/vị thế, mục tiêu, hoặc một hậu quả mới. Không kết chương ở đúng trạng thái đã có lúc mở chương.",
-    "- Mỗi cảnh phải có hành động hoặc lựa chọn làm tình thế dịch chuyển; cấm lặp lại cùng một hành động, cùng một kiểu miêu tả hay cùng nhịp cảm xúc chỉ để kéo dài. Muốn dài hơn thì đẩy tình huống sang bước kế tiếp, không nhắc lại bước vừa qua.",
+    "TIẾN TRIỂN (gợi ý chống lặp máy móc, không phải khuôn bắt buộc):",
+    "- KHÔNG bắt buộc mỗi chương phải có thay đổi/cao trào/bước ngoặt: chương có thể thiên về sinh hoạt thường ngày, đối thoại, tâm lý, không khí, miêu tả, nghỉ nhịp, xây dựng quan hệ, hồi tưởng hoặc chuyển tiếp. Chỉ khi Outline/Kế hoạch yêu cầu một bước tiến thì mới bảo đảm bước tiến đó. Tránh lặp máy móc đúng cảnh/ý đã viết.",
+    "- Cảnh không bắt buộc phải làm tình thế dịch chuyển (có thể chỉ là sinh hoạt, đối thoại, tâm lý, không khí); chỉ cần tránh lặp máy móc cùng một hành động/kiểu miêu tả/nhịp cảm xúc chỉ để kéo dài. Muốn dài hơn thì thêm chiều sâu giác quan, nội tâm, đối thoại hoặc chi tiết đời thường.",
     "- Chương phải tiếp nối từ điểm kết chương trước và các việc ĐANG DANG DỞ (nếu có trong bối cảnh); không bỏ quên và không làm như chưa từng xảy ra.",
     mf === "primary" ? "- Cảnh trưởng thành là trọng tâm nhưng KHÔNG phải toàn bộ chương: chỉ chiếm khoảng một nửa đến hai phần ba nội dung; phần còn lại (trước, xen kẽ, sau) là diễn biến cốt truyện/quan hệ. Cảnh nóng phải tự làm đổi điều gì đó (quan hệ, quyền lực, bí mật, hậu quả, quyết định) và mở ra bước kế tiếp; đừng lặp lại cùng một động tác hay cùng một đoạn tả." : ""
   ].filter(Boolean).join("\n");
@@ -4442,7 +4494,7 @@ function storyControlPrompt(st) {
     "- Chapter Focus chỉ kiểm soát phạm vi chủ đề trưởng thành; không được dùng nó để mở rộng cốt truyện ngoài brief.",
     "- Nếu Directive/Story Bible/Current Status xung đột, không âm thầm sửa canon; ưu tiên dữ liệu canon và ghi nhận xung đột khi cần.",
     "- ĐƯỢC TỰ DO: thêm cảnh phụ, chuyển cảnh, hội thoại, nội tâm, giác quan, hành động nhỏ và cả biến cố lồng khi chúng phục vụ trực tiếp một trong các sự kiện trục. Biến cố lồng phải có quan hệ nhân-quả rõ, không mở arc độc lập, không thêm nhân vật quan trọng mới và không phải chương nào cũng cần. Quyền tự do này KHÔNG áp dụng cho địa vị, nghề, quyền hạn, tài sản, năng lực, tuổi, kiến thức và cách nói của nhân vật — các điều đó phải đúng HỒ SƠ.",
-    "- TIẾN TRIỂN: chiều sâu KHÔNG có nghĩa là đứng yên — cuối chương phải có ít nhất một thay đổi thật (quan hệ, thông tin, quyền lực, mục tiêu hoặc hậu quả); không lặp cùng hành động/miêu tả để kéo dài.",
+    "- TIẾN TRIỂN: chiều sâu KHÔNG có nghĩa là đứng yên — cuối chương thường có một thay đổi (quan hệ, thông tin, quyền lực, mục tiêu hoặc hậu quả), trừ khi Outline chủ ý giữ một khoảnh khắc chậm/tĩnh; không lặp cùng hành động/miêu tả để kéo dài.",
     "- Mục tiêu là chiều sâu và tính liên tục, không phải nhồi thêm biến cố lớn.",
     scenePresencePrompt(),
     timePrompt(st)
@@ -4539,9 +4591,9 @@ function buildQualityReviewPrompt(p) {
 function buildRewritePrompt(p) {
   const review = p.review || {};
   const stagnationFix = review.stagnation ? [
-    "SỬA STAGNATION BẮT BUỘC:",
+    "GỢI Ý SỬA STAGNATION (chỉ áp dụng khi tác giả yêu cầu sửa điểm này; không phải lỗi nặng):",
     "- Không lặp lại ý niệm/ẩn dụ 'vách ngăn vô hình', cô độc hoặc khinh miệt xã hội nếu không có thông tin mới.",
-    "- Giữ nguyên phần đúng nhưng phải tạo ít nhất MỘT thay đổi cụ thể và không thể coi như chưa xảy ra: mục tiêu đổi, thông tin mới được xác nhận, quan hệ/quyền lực thay đổi, quyết định có hậu quả, hoặc hành động mở ra bước tiếp theo.",
+    "- Giữ nguyên phần đúng; nếu hợp ý đồ truyện thì có thể tạo MỘT thay đổi cụ thể và không thể coi như chưa xảy ra: mục tiêu đổi, thông tin mới được xác nhận, quan hệ/quyền lực thay đổi, quyết định có hậu quả, hoặc hành động mở ra bước tiếp theo.",
     "- Thay đổi phải xuất hiện trong hành động/thoại/hậu quả ở cuối chương, không chỉ được tuyên bố trong nội tâm."
   ].join("\n") : "";
   return [
@@ -5225,7 +5277,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
   let previousTail = priorChapters.length
     ? String(priorChapters[priorChapters.length - 1].text || '').slice(-900)
     : '';
-  const prevUnfinished = priorChapters.length > 0 && endsMidScene(String(priorChapters[priorChapters.length - 1].text || ''));   // V14.7.50
+  const prevUnfinished = priorChapters.length > 0 && chapterEndsUnfinished(priorChapters[priorChapters.length - 1]);   // V14.10.4: cảnh nóng chương trước chưa cao trào cũng là cảnh đang dở   // V14.7.50
   /* V14.8.3: khôi phục các scene đã xong từ checkpoint (không gọi model, không viết lại). */
   const truncatedScenes = [];   // V14.8.6
   let startIdx = 0;
@@ -5260,7 +5312,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
       const prompt = buildAdaptiveSceneWritePrompt({
         state: st, scene: pScene, chapterGoal: graph.chapterGoal,
         endingAnchor: graph.endingAnchor, previousTail,
-        isOpeningScene: i === 0 && !!priorChapters.length, prevUnfinished: i === 0 && prevUnfinished,
+        isOpeningScene: i === 0 && !!priorChapters.length, prevUnfinished: i === 0 ? prevUnfinished : lifecycleCarriesOver((sceneStates[sceneStates.length - 1] || {}).lifecycle, (sceneStates[sceneStates.length - 1] || {}).lifecycleReason),   // V14.11.0
         stateDelta: sceneStates.length ? sceneStates[sceneStates.length - 1] : null,
         requiredBeats,
         sceneScope: deps.sceneScope === false ? null : sceneScopeOf(graph.scenes, i, chapterContract.outlineMeta, itemsAll),
@@ -5269,6 +5321,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
         forbiddenDrift: chapterContract.forbiddenDrift.join(' '), chapterContract,
         isFinalScene: i === graph.scenes.length - 1,
         style: deps.style(route.nsfw),
+        plotBlock: plotContextForScene(st, chapterNumber, priorChapters, pScene),
         correction
       });
       sceneMetric.inputChars += prompt.length;
@@ -5412,7 +5465,9 @@ async function runAdaptiveChapterPipeline(o, deps) {
       } catch (e) { pushSceneWarn(scene.id + ': scene bị cắt sau khi model sụp; lượt viết tiếp lỗi (' + String(e && e.message || '').slice(0, 80) + ')'); }
     }
     /* V14.7.53: cảnh nóng chưa tới cao trào/dư âm → MỘT lượt viết tiếp tại chỗ (không viết lại cả scene) thay vì để scene sau nhảy giờ. */
-    if (deps.hotSceneFinish !== false && accepted && (route.nsfw || isHotSceneDef(scene)) && hotActOpen(accepted) && timeLeft() > minSceneMs) {
+    const flowIntent = sceneFlowIntent(st, scene, i === graph.scenes.length - 1);
+    const lcPre = classifySceneLifecycle({ text: accepted, truncated: !!sceneMetric.truncated, degenerate: degenSalvaged && !sceneMetric.salvageContinued, isFinal: i === graph.scenes.length - 1, flow: flowIntent });   // V14.11.0
+    if (deps.hotSceneFinish !== false && accepted && (route.nsfw || isHotSceneDef(scene)) && lcPre.state === 'INTERRUPTED' && hotActOpen(accepted) && flowIntent !== 'continue' && timeLeft() > minSceneMs) {   // V14.10.4: scene cuối chương hoặc người dùng ghi 'còn tiếp' → không ép cao trào
       try {
         const fr = await callAI(buildHotFinishPrompt({ text: accepted, scene, state: st, chapterNumber }), { maxTokens: 4000, temperature: 0.7, modelOverride: route.model, systemPrompt: SCENE_SYSTEM_PROMPT, frequency_penalty: 0.22, presence_penalty: 0.18, streaming: false });
         let add = formatParagraphs(stripForeign(stripSceneLeaks(stripThinkingOutput(String(fr && fr.text || ''))))).trim();
@@ -5456,8 +5511,11 @@ async function runAdaptiveChapterPipeline(o, deps) {
     sceneMetric.patched = scenePatched.includes(scene.id); sceneMetric.outputWords = countWords(accepted); sceneMetric.errors = lastErrors.slice(0, 6).map(x => String(x).slice(0, 240)); sceneMetric.durationMs = Date.now() - sceneT0; sceneTelemetry.push(sceneMetric);
     if (Number(scene.targetWords) > 0) { ratioSum += countWords(accepted) / Number(scene.targetWords); ratioN++; }
     previousTail = accepted.slice(-1200);
+    const lcFin = classifySceneLifecycle({ text: accepted, truncated: !!sceneMetric.truncated, degenerate: degenSalvaged && !sceneMetric.salvageContinued && !!sceneMetric.truncated, isFinal: i === graph.scenes.length - 1, flow: flowIntent, objectiveIncomplete: sceneOwnItems(scene).some(it => beatLedger[it.n] && beatLedger[it.n].done === false) });
+    sceneMetric.lifecycle = lcFin.state; sceneMetric.lifecycleReason = lcFin.reason;
+    if (lcFin.reason === 'objective_incomplete') pushSceneWarn(scene.id + ': mục tiêu Outline của scene chưa hoàn thành (đã kiểm, còn thiếu) — trạng thái CONTINUABLE, nên đọc lại/viết tiếp');
     sceneStates.push({
-      sceneId: scene.id, location: scene.location, time: scene.time,
+      lifecycle: lcFin.state, lifecycleReason: lcFin.reason, sceneId: scene.id, location: scene.location, time: scene.time,
       characters: scene.characters, mustChange: scene.mustChange,
       handoff: scene.handoff
     });
@@ -5582,7 +5640,7 @@ async function runAdaptiveChapterPipeline(o, deps) {
   const underTarget = wc < limits.minAccept;
   const beatLedgerOut = {}; Object.keys(beatLedger).forEach(k => { beatLedgerOut[k] = { done: !!beatLedger[k].done, sceneId: beatLedger[k].sceneId, evidence: String(beatLedger[k].evidence || '').slice(0, 120) }; });
   const ledgerOut = buildSceneLedger(graph.scenes, sceneTelemetry, pieces, pieceScene, beatLedger);
-  const stats = { beatLedger: beatLedgerOut, beatChecks, beatRepaired, outlineMissing, outlineMap, scenes: pieces.length, plannedScenes: graph.scenes.length, sceneCapApplied: _sceneCap, topUpAttempts, dupDropped, sceneRetries, sceneRewritten, sceneWarnings, sceneKept, scenePatched, danglingTrimmed, sceneAiReviews, sceneTelemetry, strippedCast, addedCast, wordsAfterScenes, wordsBeforeClean, words: wc, timedOut, underTarget, truncated: truncatedScenes.length > 0, truncatedScenes, qualityGate: { pass: finalGate.pass, hardFail: finalGate.hardFail, softFail: finalGate.softFail, failedScenes: finalGate.failedScenes, repaired: gateRepaired, checks: finalGate.checks }, resumedScenes: resumeCp ? startIdx : 0, sceneLedger: ledgerOut, sceneLedgerSummary: sceneLedgerSummary(ledgerOut), seconds: Math.round((Date.now() - t0) / 1000) };
+  const stats = { beatLedger: beatLedgerOut, beatChecks, beatRepaired, outlineMissing, outlineMap, scenes: pieces.length, plannedScenes: graph.scenes.length, sceneCapApplied: _sceneCap, topUpAttempts, dupDropped, sceneRetries, sceneRewritten, sceneWarnings, sceneKept, scenePatched, danglingTrimmed, sceneAiReviews, sceneTelemetry, strippedCast, addedCast, wordsAfterScenes, wordsBeforeClean, words: wc, timedOut, chapterLifecycle: (timedOut || pieces.length < graph.scenes.length) ? 'INTERRUPTED' : (sceneStates.filter(x => x && x.lifecycle).pop() || { lifecycle: 'COMPLETED' }).lifecycle, chapterLifecycleReason: (timedOut || pieces.length < graph.scenes.length) ? 'timeout_or_incomplete' : (sceneStates.filter(x => x && x.lifecycle).pop() || { lifecycleReason: 'closed' }).lifecycleReason, underTarget, truncated: truncatedScenes.length > 0, truncatedScenes, qualityGate: { pass: finalGate.pass, hardFail: finalGate.hardFail, softFail: finalGate.softFail, failedScenes: finalGate.failedScenes, repaired: gateRepaired, checks: finalGate.checks }, resumedScenes: resumeCp ? startIdx : 0, sceneLedger: ledgerOut, sceneLedgerSummary: sceneLedgerSummary(ledgerOut), seconds: Math.round((Date.now() - t0) / 1000) };
   return { text, plan: 'V14 CHAPTER CONTRACT\n' + JSON.stringify(promptChapterContract(chapterContract)) + '\nADAPTIVE SCENE GRAPH\n' + JSON.stringify(Object.assign({}, graph, { requiredBeats, topUpAttempts })), underTarget, usedNsfw, timedOut, truncated: truncatedScenes.length > 0, stats };
 }
 
@@ -6548,7 +6606,7 @@ function componentFromSuggestion(sg, keywords, now) {
 /* ===== V14.9.2: Gợi ý chương sau THEO NHÓM (SPICE / PLOT / TENSION) — điều kiện SPICE do CODE tính (thang giai đoạn có sẵn), kiểm tra bằng code, không chỉ bằng prompt.
    Gợi ý chỉ là THAM KHẢO hiển thị dưới ô gợi ý; không ghi Canon/Memory. SPICE chỉ khi: chế độ 18+ bật, nhân vật đã trưởng thành, đã có tiếp xúc thân mật trong các chương gần đây, và không vượt giai đoạn hiện tại. ===== */
 const HINT_GROUPS = ['SPICE', 'PLOT', 'TENSION'];
-const HINT_STAGE_LABEL = { 2: 'đã có tiếp xúc thân mật, còn dao động/kháng cự', 3: 'phụ thuộc rõ, còn phản kháng nhỏ', 4: 'đã tự nguyện, chủ động' };
+const HINT_STAGE_LABEL = { 2: 'đã có tiếp xúc thân mật, còn ngập ngừng', 3: 'gắn bó rõ', 4: 'thân mật tự nhiên, chủ động' };
 function spiceHintEligibility(st, chapterNumber, priorChapters) {
   if (!st || !st.mature) return { adult: false, eligible: [], reason: 'chế độ 18+ đang tắt' };
   const under = new Set(underageNames(st).map(normalizeName)), roster = Array.isArray(st.characters) ? st.characters : [];
@@ -6694,12 +6752,563 @@ function eroticVarietyBlock(st, opts) {
   const lines = ['BIẾN THỂ CẢNH NÓNG (phá công thức lặp; vẫn là người trưởng thành, đồng thuận, giữ đúng hồ sơ/canon):',
     '- KHÔNG theo công thức "trì hoãn có kiểm soát → cao trào → ôm/lau người/hỏi han/ngủ". Phần sau cảnh (nếu có) tối đa vài câu và KHÔNG phải nghi thức chăm sóc.' + (ritual >= 2 ? ' Cảnh nóng gần nhất đã kết bằng nghi thức chăm sóc sau (lau người/ôm/hỏi han…) → TUYỆT ĐỐI không lặp lại kiểu kết đó.' : ''),
     '- HÌNH THỨC KẾT CẢNH LẦN NÀY: ' + shape,
-    '- MỤC ĐÍCH CẢNH: không bắt mọi cảnh nóng phục vụ cùng một chức năng. Chọn khác cảnh trước: đổi quan hệ, thử lòng tin, xung đột/ghen tuông bộc phát, tiết lộ điều giấu, hệ quả đời thường, áp lực từ bên ngoài, hoặc đơn giản là ham muốn có lý do riêng. Cảnh phải đổi được MỘT điều cụ thể.',
+    '- MỤC ĐÍCH CẢNH: không bắt mọi cảnh nóng phục vụ cùng một chức năng và cũng không bắt cảnh nào phải tạo bước ngoặt: có thể chỉ là ham muốn, thân mật, trêu đùa, xây không khí hay hệ quả đời thường; do Outline/tính cách quyết định.',
     '- ' + HOT_DIALOGUE_RULE,
-    '- BẤT NGỜ THỂ XÁC (chọn tự nhiên, ít nhất một, đừng liệt kê): ' + s1 + '; hoặc ' + s2 + '. Nó thay đổi nhịp cảnh chứ không chỉ để trang trí.',
+    '- GỢI Ý CHI TIẾT THỂ XÁC (tùy chọn, chỉ dùng nếu hợp cảnh, đừng liệt kê): ' + s1 + '; hoặc ' + s2 + '. Chỉ dùng khi tự nhiên.',
     '- KHÔNG GIAN: ' + grit + '. Không dùng căn phòng sạch đẹp mặc định.',
-    '- THẾ KHÔNG MỘT CHIỀU: người nắm quyền không được hoàn hảo suốt cảnh — cho họ một chi tiết thể xác hoặc cảm xúc không kiểm soát được (vội, thô, hụt hơi, nói hớ), còn người kia có ít nhất một lựa chọn/hành động chủ động của riêng mình làm đổi cảnh, không chỉ đón nhận.'];
+    '- NẾU truyện đã thiết lập chênh lệch quyền lực giữa hai người: đừng vẽ một bên hoàn hảo/một bên thụ động; mỗi người vẫn có chủ kiến và hành động riêng, thể hiện đồng thuận qua hành vi. Nếu không có chênh lệch như vậy thì bỏ qua dòng này.'];
   if (slip) lines.push('- CHƯƠNG NÀY — MỘT LẦN MẤT KIỂM SOÁT: ở MỘT cảnh nóng, người nắm quyền phá chính luật của mình (mất kiên nhẫn, thô bạo hơn dự tính, thốt ra điều không định nói, run tay), người kia THẤY và nắm được một mảnh thế chủ động nhỏ; cả hai vẫn đồng thuận và có thể dừng. Có hệ quả sau đó: hắn gượng lấy lại thế nhưng không như trước. Chỉ MỘT lần, không lặp ở các cảnh khác.');
   return lines.join('\n');
+}
+
+/* ======================================================================
+   V14.11.2 — PLOT INTELLIGENCE (lõi dùng chung Client + Worker)
+   Plot Index tự động (chia lô, coverage, resume, chống trùng, nguồn gốc), Author Control (AUTO/CONFIRMED/LOCKED
+   kiểm tra ở TẦNG GHI), Context Retrieval + Adaptive Budget + Context Package, Plot Evolution có bằng chứng.
+   Không cần database/vector DB ngoài; mọi dữ liệu nằm trong state.plotContext (additive, truyện cũ không có thì bỏ qua).
+   ====================================================================== */
+const PLOT_SCHEMA_VERSION = 1;
+const PLOT_TYPES = ['mainPlot', 'mainArcs', 'subplots', 'relationshipPlots', 'characterPlots', 'events', 'mysteries', 'foreshadowing', 'locations', 'organizations', 'worldRules', 'conflicts', 'endingPlan'];
+const PLOT_TYPE_LABEL = { mainPlot: 'Cốt truyện chính', mainArcs: 'Arc chính', subplots: 'Tuyến phụ', relationshipPlots: 'Tuyến quan hệ', characterPlots: 'Tuyến nhân vật', events: 'Sự kiện', mysteries: 'Bí mật/bí ẩn', foreshadowing: 'Foreshadowing', locations: 'Địa điểm', organizations: 'Tổ chức/thế lực', worldRules: 'Luật thế giới', conflicts: 'Xung đột', endingPlan: 'Kế hoạch kết thúc' };
+const PLOT_STATUS_LABEL = { AUTO: 'AI quản lý', CONFIRMED: 'Đã xác nhận', LOCKED: 'Đã khóa' };
+const PLOT_BIBLE_FIELDS = [['mainPlot', 'CỐT TRUYỆN'], ['genre', 'THỂ LOẠI'], ['worldSetting', 'THẾ GIỚI'], ['worldRules', 'QUY TẮC THẾ GIỚI'], ['antagonist', 'QUY TẮC KHÁC/PHẢN DIỆN'], ['worldDescription', 'MIÊU TẢ THẾ GIỚI'], ['conspiracyBible', 'ÂM MƯU'], ['cultivationSystem', 'HỆ THỐNG TU LUYỆN'], ['realmLadder', 'THANG CẢNH GIỚI'], ['pronounRules', 'XƯNG HÔ'], ['plotBibleExtra', 'GHI CHÚ CỐT TRUYỆN']];
+const PLOT_STOP = new Set(['va', 'la', 'cua', 'cho', 'cac', 'nhung', 'mot', 'nay', 'kia', 'khi', 'duoc', 'trong', 'voi', 'den', 'tu', 'ma', 'thi', 'se', 'da', 'dang', 'nhu', 'vi', 'nen', 'cung', 'rat', 'het', 'lai', 'roi', 'the', 'ra', 'vao', 'len', 'xuong', 'co', 'khong', 'bi', 'nguoi', 'ho', 'han', 'nang', 'anh', 'chi', 'em']);
+
+function plotHash(s) { // 2 hàm FNV-1a 32-bit ghép lại (~52 bit) — không dùng crypto để chạy được cả trình duyệt lẫn worker
+  s = String(s == null ? '' : s); let a = 0x811c9dc5, b = 0x01000193 ^ s.length;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a ^= c; a = Math.imul(a, 0x01000193) >>> 0; b = Math.imul(b ^ c, 0x85ebca6b) >>> 0; b ^= b >>> 13; }
+  return a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0').slice(0, 5);
+}
+function plotNow() { return new Date().toISOString(); }
+function plotTok(s) { return Math.ceil(String(s || '').length / 3.2); }
+function plotNorm(s) { return normalizeName(String(s || '')); }
+function plotWords(s) { return plotNorm(s).split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !PLOT_STOP.has(w)); }
+
+/* ---------- Khởi tạo / migration (additive) ---------- */
+function plotEnsure(st) {
+  if (!st) return null;
+  if (!st.plotContext || typeof st.plotContext !== 'object') st.plotContext = {};
+  const pc = st.plotContext;
+  if (!pc.schemaVersion) pc.schemaVersion = PLOT_SCHEMA_VERSION;
+  pc.source = pc.source || { storyBibleId: '', sourceVersion: 0, contentHash: '' };
+  pc.indexing = pc.indexing || { status: 'none', progress: 0, lastIndexedAt: '', chunks: [], coverage: {}, errors: [] };
+  pc.index = pc.index || {};
+  for (const t of PLOT_TYPES) if (!Array.isArray(pc.index[t])) pc.index[t] = [];
+  pc.graph = pc.graph || {}; pc.graph.characterStates = pc.graph.characterStates || {}; pc.graph.relationshipStates = pc.graph.relationshipStates || {};
+  pc.evolution = pc.evolution || {}; pc.evolution.applied = pc.evolution.applied || {}; pc.evolution.review = Array.isArray(pc.evolution.review) ? pc.evolution.review : [];
+  pc.blocked = Array.isArray(pc.blocked) ? pc.blocked : [];
+  pc.conflicts = Array.isArray(pc.conflicts) ? pc.conflicts : [];
+  pc.history = Array.isArray(pc.history) ? pc.history : [];
+  pc.contextLog = Array.isArray(pc.contextLog) ? pc.contextLog : [];
+  pc.retrieval = pc.retrieval || { enabled: true, methods: ['structured', 'keyword', 'semantic', 'relationship'] };
+  pc.contextPolicy = pc.contextPolicy || { canonPriority: 'highest', outlinePriority: 'high', preserveSource: true, allowAutoUpdate: true };
+  if (!Number.isFinite(pc.version)) pc.version = 1;
+  return pc;
+}
+function plotHasIndex(st) { const pc = st && st.plotContext; return !!(pc && pc.index && PLOT_TYPES.some(t => (pc.index[t] || []).length)); }
+function plotAllItems(pc) { const out = []; for (const t of PLOT_TYPES) for (const it of (pc.index[t] || [])) out.push(it); return out; }
+function plotFindItem(pc, id) { for (const t of PLOT_TYPES) { const f = (pc.index[t] || []).find(x => x.id === id); if (f) return f; } return null; }
+function plotBump(pc) { pc.version = (pc.version || 1) + 1; }
+function plotLog(pc, rec) { pc.history.push(Object.assign({ at: plotNow() }, rec)); if (pc.history.length > 400) pc.history.splice(0, pc.history.length - 400); }
+
+/* ---------- Nguồn Story Bible + chia lô (phủ TOÀN BỘ văn bản, không bỏ phần giữa) ---------- */
+function plotBibleSources(st) {
+  const docs = [];
+  for (const [f, label] of PLOT_BIBLE_FIELDS) { const v = String((st && st[f]) || '').trim(); if (v) docs.push({ field: f, label, text: v }); }
+  const p = st && st.mainCharProfile;
+  if (p && p.name) { const t = Object.entries(p).filter(([k, v]) => v && typeof v !== 'object').map(([k, v]) => k + ': ' + v).join('; '); if (t) docs.push({ field: 'mainCharProfile', label: 'NHÂN VẬT CHÍNH', text: t }); }
+  const chars = ((st && st.characters) || []).filter(c => c && c.name).map(c => '- ' + c.name + (c.role ? ' (' + c.role + ')' : '') + (c.personality ? ': ' + String(c.personality).slice(0, 220) : '') + (c.goals ? ' | mục tiêu: ' + String(c.goals).slice(0, 160) : '') + (c.secret ? ' | bí mật: ' + String(c.secret).slice(0, 200) : '')).join('\n');
+  if (chars) docs.push({ field: 'characters', label: 'DANH SÁCH NHÂN VẬT', text: chars });
+  return docs;
+}
+function plotSourceHash(docs) { return plotHash(docs.map(d => d.field + '\u0001' + d.text).join('\u0002')); }
+function plotSplitText(text, maxChars) { // trả [{start,end}] phủ liên tục toàn văn bản
+  const out = []; const n = text.length; let i = 0; maxChars = Math.max(500, maxChars | 0);
+  while (i < n) {
+    let end = Math.min(n, i + maxChars);
+    if (end < n) {
+      const win = text.slice(i, end), cut = Math.max(win.lastIndexOf('\n\n'), win.lastIndexOf('\n'), win.lastIndexOf('. '), win.lastIndexOf('; '));
+      if (cut > maxChars * 0.4) end = i + cut + (win[cut] === '.' || win[cut] === ';' ? 2 : 1);
+    }
+    out.push({ start: i, end }); i = end;
+  }
+  return out;
+}
+function plotPlanChunks(st, opts) {
+  const pc = plotEnsure(st), o = opts || {}, maxChars = o.maxChars || 5000, docs = plotBibleSources(st);
+  const old = new Map((pc.indexing.chunks || []).map(c => [c.id, c])), next = [];
+  for (const d of docs) for (const r of plotSplitText(d.text, maxChars)) {
+    const body = d.text.slice(r.start, r.end), hash = plotHash(d.field + body), id = 'ck_' + d.field + '_' + r.start + '_' + hash.slice(0, 6), prev = old.get(id);
+    next.push(prev && prev.hash === hash ? prev : { id, field: d.field, label: d.label, start: r.start, end: r.end, chars: body.length, hash, status: 'pending', attempts: 0, error: '', confidence: 0 });
+  }
+  pc.indexing.chunks = next; pc.source.contentHash = plotSourceHash(docs);
+  plotRefreshCoverage(pc);
+  return next;
+}
+function plotRefreshCoverage(pc) {
+  const ch = pc.indexing.chunks || [], sum = k => ch.filter(c => c.status === k).reduce((a, c) => a + c.chars, 0), total = ch.reduce((a, c) => a + c.chars, 0);
+  const cov = { chunksTotal: ch.length, chunksDone: ch.filter(c => c.status === 'done').length, chunksError: ch.filter(c => c.status === 'error').length, chunksPending: ch.filter(c => c.status === 'pending').length, charsTotal: total, charsDone: sum('done'), charsError: sum('error'), charsPending: sum('pending'), lowConfidence: ch.filter(c => c.status === 'done' && c.confidence < 0.5).map(c => c.id) };
+  pc.indexing.coverage = cov; pc.indexing.progress = total ? Math.round(100 * cov.charsDone / total) : 0;
+  const s = !ch.length ? 'none' : cov.chunksDone === ch.length ? 'completed' : cov.chunksDone > 0 ? 'partial' : cov.chunksError ? 'error' : 'pending';
+  if (pc.indexing.status !== 'running') pc.indexing.status = s;
+  return cov;
+}
+function plotCoverageReport(st) {
+  const pc = plotEnsure(st), cov = plotRefreshCoverage(pc), docs = plotBibleSources(st), stale = plotSourceHash(docs) !== pc.source.contentHash;
+  return Object.assign({}, cov, { status: pc.indexing.status, progress: pc.indexing.progress, stale, errors: (pc.indexing.chunks || []).filter(c => c.status === 'error').map(c => ({ id: c.id, label: c.label, error: c.error })), needsReindex: stale || cov.chunksDone < cov.chunksTotal });
+}
+
+/* ---------- Prompt đọc một lô + parse an toàn ---------- */
+function plotParseJson(raw) {
+  let t = String(raw || '').replace(/^\uFEFF/, '').replace(/```(?:json)?/gi, '').trim(); if (!t) return null;
+  try { const v = JSON.parse(t); if (v && typeof v === 'object') return v; } catch (_) { }
+  const i = t.indexOf('{'), j = t.lastIndexOf('}'); if (i >= 0 && j > i) { try { const v = JSON.parse(t.slice(i, j + 1)); if (v && typeof v === 'object') return v; } catch (_) { } }
+  return null;
+}
+function plotBatchPrompt(st, chunk, docText) {
+  const pc = plotEnsure(st), known = plotAllItems(pc).slice(0, 80).map(x => x.type + ':' + x.name).join('; ');
+  return ['Bạn là biên tập viên lập CHỈ MỤC cốt truyện cho tiểu thuyết dài. Đọc ĐOẠN Story Bible bên dưới (mục "' + chunk.label + '", ký tự ' + chunk.start + '–' + chunk.end + ') và trích CHỈ những gì được viết rõ trong đoạn đó. Không bịa, không suy diễn quá mức; điều gì chỉ là suy luận thì đặt "inferred": true và confidence thấp hơn.',
+    'Trả về DUY NHẤT một JSON, các khóa (bỏ khóa nếu đoạn không có): mainPlot[], mainArcs[], subplots[], relationshipPlots[], characterPlots[], events[], mysteries[], foreshadowing[], locations[], organizations[], worldRules[], conflicts[], endingPlan[].',
+    'Mỗi phần tử: {"name":"tên ngắn ổn định","summary":"mô tả","quote":"trích NGUYÊN VĂN một cụm ≤120 ký tự từ đoạn làm bằng chứng","confidence":0..1,"inferred":false, ...}. Trường thêm: arc{goal,conflict,characters[],startEvent,endEvent,transition,chapterRange:[từ,đến]}, subplot/relationship{participants[],state,link}, mystery{knownBy[],unknownTo[],revealCondition,clues[],revealed:false}, event{participants[],location,time,chapter}, foreshadowing{plantedChapter,expectedPayoff,status}, worldRule{scope}, conflict{kind,parties[]}.',
+    'Dùng ĐÚNG tên đã có nếu đối tượng đã tồn tại (để không tạo trùng): ' + (known || '(chưa có)'),
+    '=== ĐOẠN STORY BIBLE ===', docText.slice(chunk.start, chunk.end)].join('\n');
+}
+function plotItemId(type, name, extra) { return type + '_' + plotHash(plotNorm(name) + (extra || '')); }
+function plotMkItem(type, raw, meta) {
+  const name = String(raw.name || raw.title || '').trim().slice(0, 140); if (!name) return null;
+  const now = plotNow(), it = { id: raw.id || plotItemId(type, name, type === 'events' ? String(raw.chapter || '') : ''), type, name, summary: String(raw.summary || raw.description || '').slice(0, 1200), status: 'AUTO', locked: false, confirmed: false, confidence: Math.max(0, Math.min(1, Number(raw.confidence) || 0.6)), createdAt: now, updatedAt: now, version: 1, history: [] };
+  for (const k of ['goal', 'conflict', 'startEvent', 'endEvent', 'transition', 'state', 'link', 'revealCondition', 'location', 'time', 'kind', 'scope', 'expectedPayoff', 'plantedChapter', 'chapter', 'arcState']) if (raw[k] != null && raw[k] !== '') it[k] = typeof raw[k] === 'object' ? raw[k] : (isNaN(Number(raw[k])) || !/chapter|plantedChapter/i.test(k) ? String(raw[k]).slice(0, 500) : Number(raw[k]));
+  for (const k of ['characters', 'participants', 'knownBy', 'unknownTo', 'clues', 'parties', 'chapterRange', 'links']) if (Array.isArray(raw[k])) it[k] = raw[k].slice(0, 30).map(x => typeof x === 'number' ? x : String(x).slice(0, 120));
+  if (type === 'mysteries') it.revealed = !!raw.revealed;
+  if (type === 'foreshadowing') it.threadStatus = ['open', 'resolving', 'resolved', 'changed'].includes(raw.status) ? raw.status : 'open';
+  if (type === 'mainArcs' || type === 'subplots') it.threadStatus = ['not_started', 'active', 'paused', 'waiting', 'done', 'changed'].includes(raw.threadStatus) ? raw.threadStatus : 'not_started';
+  it.source = Object.assign({ sourceType: raw.inferred ? 'ai_inferred' : 'ai_extracted', sourceId: '', sourceVersion: 0, sourceLocation: null, chapterId: null }, meta || {});
+  return it;
+}
+function plotSetStatus(it) { it.status = it.locked ? 'LOCKED' : it.confirmed ? 'CONFIRMED' : 'AUTO'; return it; }
+
+/* ---------- TẦNG GHI duy nhất: mọi thay đổi của AI đều đi qua đây (kiểm tra LOCKED/CONFIRMED) ---------- */
+const PLOT_PROTECTED_KEYS = ['name', 'summary', 'goal', 'conflict', 'startEvent', 'endEvent', 'transition', 'state', 'link', 'revealCondition', 'location', 'time', 'kind', 'scope', 'expectedPayoff', 'threadStatus', 'revealed', 'arcState'];
+function plotWriteItem(pc, incoming, actor, ctx) {
+  // actor: 'author' (tác giả) | 'ai' (indexing/evolution). Trả {action:'created'|'merged'|'unchanged'|'blocked_locked'|'conflict', item}
+  const type = incoming.type; if (!pc.index[type]) pc.index[type] = [];
+  const list = pc.index[type]; let ex = list.find(x => x.id === incoming.id);
+  if (!ex) { const nn = plotNorm(incoming.name); ex = list.find(x => plotNorm(x.name) === nn); }
+  if (!ex) { list.push(plotSetStatus(incoming)); plotBump(pc); plotLog(pc, { op: 'create', id: incoming.id, actor, type }); return { action: 'created', item: incoming }; }
+  const isAuthor = actor === 'author';
+  const diff = PLOT_PROTECTED_KEYS.filter(k => incoming[k] != null && incoming[k] !== '' && JSON.stringify(incoming[k]) !== JSON.stringify(ex[k]));
+  const arrDiff = ['characters', 'participants', 'knownBy', 'unknownTo', 'clues', 'parties', 'chapterRange', 'links'].filter(k => Array.isArray(incoming[k]) && JSON.stringify(incoming[k]) !== JSON.stringify(ex[k] || []));
+  if (!diff.length && !arrDiff.length) return { action: 'unchanged', item: ex };
+  if (!isAuthor && ex.locked) { pc.blocked.push({ at: plotNow(), id: ex.id, type, name: ex.name, reason: 'locked', proposed: plotPick(incoming, diff.concat(arrDiff)), by: (ctx && ctx.by) || 'ai' }); if (pc.blocked.length > 200) pc.blocked.shift(); plotLog(pc, { op: 'blocked_locked', id: ex.id, actor }); return { action: 'blocked_locked', item: ex }; }
+  if (!isAuthor && ex.confirmed) { // CONFIRMED: chỉ bổ sung trường còn TRỐNG; đổi nội dung đã có => đề xuất xung đột chờ tác giả
+    const conflicting = diff.filter(k => ex[k] != null && ex[k] !== ''), fillable = diff.filter(k => !conflicting.includes(k));
+    if (fillable.length) { plotSnapshotItem(ex, actor); for (const k of fillable) ex[k] = incoming[k]; ex.updatedAt = plotNow(); ex.version++; plotBump(pc); }
+    if (conflicting.length) { pc.conflicts.push({ id: 'cf_' + plotHash(ex.id + JSON.stringify(plotPick(incoming, conflicting))), at: plotNow(), itemId: ex.id, name: ex.name, fields: conflicting, proposed: plotPick(incoming, conflicting), current: plotPick(ex, conflicting), evidence: incoming.source || null, status: 'pending' }); return { action: 'conflict', item: ex }; }
+    return { action: fillable.length ? 'merged' : 'unchanged', item: ex };
+  }
+  plotSnapshotItem(ex, actor);
+  for (const k of diff) ex[k] = incoming[k];
+  for (const k of arrDiff) ex[k] = Array.from(new Set((ex[k] || []).concat(incoming[k])));
+  if (!isAuthor) { ex.confidence = Math.max(ex.confidence || 0, incoming.confidence || 0); ex.source = Object.assign({}, ex.source, incoming.source); }
+  ex.updatedAt = plotNow(); ex.version++; plotBump(pc); plotLog(pc, { op: 'merge', id: ex.id, actor, fields: diff.concat(arrDiff) });
+  return { action: 'merged', item: ex };
+}
+function plotPick(o, keys) { const r = {}; for (const k of keys) r[k] = o[k]; return r; }
+function plotSnapshotItem(it, actor) { it.history = it.history || []; const snap = {}; for (const k of Object.keys(it)) if (k !== 'history') snap[k] = it[k]; it.history.push({ v: it.version, at: plotNow(), actor, snapshot: JSON.parse(JSON.stringify(snap)) }); if (it.history.length > 12) it.history.shift(); }
+
+/* ---------- Thao tác của tác giả: sửa / xác nhận / khóa / mở khóa / khôi phục ---------- */
+function plotAuthorEdit(st, id, patch) {
+  const pc = plotEnsure(st), it = plotFindItem(pc, id); if (!it) return { ok: false, reason: 'not_found' };
+  plotSnapshotItem(it, 'author'); for (const k of Object.keys(patch || {})) if (k !== 'id' && k !== 'type' && k !== 'history' && k !== 'locked' && k !== 'status') it[k] = patch[k];
+  it.source = Object.assign({}, it.source, { sourceType: 'author' }); it.confirmed = true; plotSetStatus(it); it.updatedAt = plotNow(); it.version++; plotBump(pc); plotLog(pc, { op: 'author_edit', id, actor: 'author' }); return { ok: true, item: it };
+}
+function plotSetLock(st, id, locked) { const pc = plotEnsure(st), it = plotFindItem(pc, id); if (!it) return { ok: false, reason: 'not_found' }; it.locked = !!locked; if (locked) it.confirmed = true; plotSetStatus(it); it.updatedAt = plotNow(); plotBump(pc); plotLog(pc, { op: locked ? 'lock' : 'unlock', id, actor: 'author' }); return { ok: true, item: it }; }
+function plotConfirm(st, id, yes) { const pc = plotEnsure(st), it = plotFindItem(pc, id); if (!it) return { ok: false, reason: 'not_found' }; if (it.locked && !yes) return { ok: false, reason: 'locked' }; it.confirmed = yes !== false; plotSetStatus(it); it.updatedAt = plotNow(); plotBump(pc); plotLog(pc, { op: 'confirm', id, actor: 'author' }); return { ok: true, item: it }; }
+function plotRestoreVersion(st, id, version) { const pc = plotEnsure(st), it = plotFindItem(pc, id); if (!it) return { ok: false, reason: 'not_found' }; const h = (it.history || []).slice().reverse().find(x => x.v === version); if (!h) return { ok: false, reason: 'no_version' }; const keep = it.history; plotSnapshotItem(it, 'author'); const cur = it.version; for (const k of Object.keys(h.snapshot)) if (k !== 'locked' && k !== 'status') it[k] = JSON.parse(JSON.stringify(h.snapshot[k])); it.history = keep.concat(it.history.slice(keep.length)); it.version = cur + 1; plotSetStatus(it); it.updatedAt = plotNow(); plotBump(pc); plotLog(pc, { op: 'restore', id, version, actor: 'author' }); return { ok: true, item: it }; }
+function plotResolveConflict(st, cid, accept) { const pc = plotEnsure(st), cf = pc.conflicts.find(c => c.id === cid); if (!cf) return { ok: false, reason: 'not_found' }; const it = plotFindItem(pc, cf.itemId); if (accept) { if (!it) return { ok: false, reason: 'not_found' }; if (it.locked) return { ok: false, reason: 'locked' }; plotSnapshotItem(it, 'author'); Object.assign(it, cf.proposed); it.version++; it.updatedAt = plotNow(); plotBump(pc); } cf.status = accept ? 'accepted' : 'rejected'; return { ok: true }; }
+function plotAddItem(st, type, fields) { const pc = plotEnsure(st); if (!pc.index[type]) return { ok: false, reason: 'bad_type' }; const it = plotMkItem(type, fields, { sourceType: 'author' }); if (!it) return { ok: false, reason: 'no_name' }; it.confirmed = true; const r = plotWriteItem(pc, it, 'author'); const x = r.item; x.confirmed = true; plotSetStatus(x); return { ok: true, item: x, action: r.action }; }
+
+/* ---------- Chạy indexing: chia lô, coverage, tiếp tục khi lỗi ---------- */
+function plotApplyBatch(st, chunk, parsed, docText) {
+  const pc = plotEnsure(st), rep = { created: 0, merged: 0, unchanged: 0, blocked: 0, conflicts: 0, items: 0 };
+  const body = docText.slice(chunk.start, chunk.end);
+  for (const type of PLOT_TYPES) {
+    let arr = parsed[type]; if (type === 'mainPlot' && arr && !Array.isArray(arr)) arr = [arr]; if (!Array.isArray(arr)) continue;
+    for (const raw of arr) {
+      if (!raw || typeof raw !== 'object') continue;
+      let loc = null, conf = Number(raw.confidence); if (!Number.isFinite(conf)) conf = 0.6;
+      const q = String(raw.quote || '').trim();
+      if (q) { const i = body.indexOf(q); if (i >= 0) { loc = { field: chunk.field, start: chunk.start + i, end: chunk.start + i + q.length }; conf = Math.min(1, conf + 0.1); } else { conf = Math.max(0.1, conf - 0.3); } } else conf = Math.max(0.1, conf - 0.15);
+      const it = plotMkItem(type, Object.assign({}, raw, { confidence: conf }), { sourceId: chunk.id, sourceVersion: pc.source.sourceVersion, sourceLocation: loc || { field: chunk.field, start: chunk.start, end: chunk.end } });
+      if (!it) continue; rep.items++;
+      const r = plotWriteItem(pc, it, 'ai', { by: 'indexing' });
+      if (r.action === 'created') rep.created++; else if (r.action === 'merged') rep.merged++; else if (r.action === 'blocked_locked') rep.blocked++; else if (r.action === 'conflict') rep.conflicts++; else rep.unchanged++;
+    }
+  }
+  return rep;
+}
+async function plotRunIndexing(st, callFn, opts) {
+  // callFn(prompt) -> Promise<string>. opts: {maxChars, maxAttempts, stopOnError, onProgress(pc), shouldCancel()}
+  const o = opts || {}, pc = plotEnsure(st), maxAttempts = o.maxAttempts || 2;
+  const docs = plotBibleSources(st), docMap = new Map(docs.map(d => [d.field, d.text]));
+  plotPlanChunks(st, { maxChars: o.maxChars }); pc.indexing.status = 'running'; pc.indexing.errors = [];
+  const todo = pc.indexing.chunks.filter(c => c.status !== 'done'); const totals = { created: 0, merged: 0, blocked: 0, conflicts: 0, ranChunks: 0, failedChunks: 0 };
+  for (const ck of todo) {
+    if (o.shouldCancel && o.shouldCancel()) break;
+    let ok = false;
+    while (!ok && ck.attempts < maxAttempts * 1000) { // attempts tích lũy qua nhiều lần chạy; vòng này tối đa maxAttempts lượt
+      ck.attempts++; let tries = (ck._try = (ck._try || 0) + 1);
+      try {
+        const raw = await callFn(plotBatchPrompt(st, ck, docMap.get(ck.field) || ''), ck); const parsed = plotParseJson(raw);
+        if (!parsed) throw new Error('Model trả về không phải JSON hợp lệ');
+        const rep = plotApplyBatch(st, ck, parsed, docMap.get(ck.field) || '');
+        ck.status = 'done'; ck.error = ''; ck.confidence = rep.items ? 0.8 : 0.5; ck.itemsFound = rep.items; ck.indexedAt = plotNow(); ok = true; totals.ranChunks++; totals.created += rep.created; totals.merged += rep.merged; totals.blocked += rep.blocked; totals.conflicts += rep.conflicts;
+      } catch (e) {
+        ck.error = String((e && e.message) || e).slice(0, 300);
+        if (tries >= maxAttempts) { ck.status = 'error'; ck._try = 0; totals.failedChunks++; pc.indexing.errors.push({ chunk: ck.id, error: ck.error, at: plotNow() }); break; }
+      }
+    }
+    ck._try = 0; plotRefreshCoverage(pc); if (o.onProgress) { try { o.onProgress(pc); } catch (_) { } }
+    if (!ok && o.stopOnError) break;
+  }
+  pc.indexing.status = 'idle'; const cov = plotRefreshCoverage(pc);
+  if (cov.chunksDone === cov.chunksTotal && cov.chunksTotal > 0) { pc.indexing.lastIndexedAt = plotNow(); pc.source.sourceVersion = (pc.source.sourceVersion || 0) + 1; }
+  plotBump(pc); return Object.assign({ status: pc.indexing.status, coverage: cov }, totals);
+}
+
+/* ---------- Context Retrieval: structured + keyword + semantic(cục bộ) + relationship + historical ---------- */
+const PLOT_MODEL_WINDOWS = [[/gemini/i, 1000000], [/claude/i, 200000], [/gpt-4\.1|gpt-5/i, 400000], [/gpt-4o|gpt-4-turbo|o1|o3/i, 128000], [/deepseek/i, 64000], [/qwen/i, 128000], [/llama-3\.[123]|llama-4/i, 128000], [/mistral|mixtral/i, 32000], [/grok/i, 128000]];
+function plotSetting(st, k, legacy) { const pc = st && st.plotContext; const v = pc && pc.settings && pc.settings[k]; return v != null && v !== '' ? v : (st && st[legacy]); }
+function plotModelWindow(st) { const m = Number(plotSetting(st, 'modelWindow', 'modelContextWindow')); if (Number.isFinite(m) && m >= 4000) return m; const name = String((st && st.model) || ''); for (const [re, w] of PLOT_MODEL_WINDOWS) if (re.test(name)) return w; return null; }
+function plotBudgetTokens(st) {
+  const manual = Number(plotSetting(st, 'budgetTokens', 'plotContextBudgetTokens')); if (Number.isFinite(manual) && manual >= 500) return { tokens: Math.floor(manual), mode: 'manual', window: plotModelWindow(st) };
+  const w = plotModelWindow(st); if (!w) return { tokens: 3500, mode: 'default', window: null };
+  const outTok = Math.max(2000, Math.ceil((Number(st && st.targetWords) || 2500) * 2.2)), sysTok = 4500, room = Math.max(0, w - outTok - sysTok);
+  return { tokens: Math.max(1500, Math.min(12000, Math.floor(room * 0.12))), mode: 'auto', window: w };
+}
+function plotTrigrams(s) { const t = ' ' + plotNorm(s).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ') + ' ', m = new Map(); for (let i = 0; i + 3 <= t.length; i++) { const g = t.slice(i, i + 3); m.set(g, (m.get(g) || 0) + 1); } return m; }
+function plotCosine(a, b) { let d = 0, na = 0, nb = 0; for (const [, v] of a) na += v * v; for (const [, v] of b) nb += v * v; const sm = a.size < b.size ? a : b, lg = sm === a ? b : a; for (const [k, v] of sm) { const w = lg.get(k); if (w) d += v * w; } return na && nb ? d / Math.sqrt(na * nb) : 0; }
+function plotItemText(it) { return [it.name, it.summary, it.goal, it.conflict, it.state, it.location, (it.participants || it.characters || []).join(' '), it.expectedPayoff].filter(Boolean).join(' '); }
+function plotItemPeople(it) { return (it.participants || it.characters || it.parties || []).map(plotNorm); }
+function plotItemChapter(it) { const c = Number(it.chapter || (it.source && it.source.chapterNumber) || it.plantedChapter); return Number.isFinite(c) && c > 0 ? c : 0; }
+
+function plotLineFor(it, compressed) {
+  const lab = PLOT_TYPE_LABEL[it.type] || it.type, st = it.locked ? '[KHÓA]' : it.confirmed ? '[ĐÃ XÁC NHẬN]' : '';
+  const body = it.summary || '';
+  const extra = [it.goal && 'mục tiêu: ' + it.goal, it.conflict && 'xung đột: ' + it.conflict, it.state && 'trạng thái: ' + it.state, it.location && 'ở: ' + it.location, (it.participants || it.characters || []).length && 'liên quan: ' + (it.participants || it.characters).join(', '), it.threadStatus && 'tình trạng: ' + it.threadStatus, it.chapter && 'chương ' + it.chapter, it.expectedPayoff && 'dự kiến: ' + it.expectedPayoff].filter(Boolean).join('; ');
+  if (compressed) return '- [' + it.id + '] ' + lab + ' ' + st + ' ' + it.name + (body ? ': ' + body.slice(0, 140) : '');
+  return '- [' + it.id + '] ' + lab + ' ' + st + ' ' + it.name + (body ? ': ' + body : '') + (extra ? ' (' + extra + ')' : '');
+}
+function plotStateLine(kind, key, s) {
+  const parts = [];
+  if (kind === 'char') { for (const [k, l] of [['location', 'ở'], ['condition', 'tình trạng'], ['goals', 'mục tiêu'], ['psych', 'tâm lý']]) if (s[k]) parts.push(l + ': ' + s[k]); if ((s.knowledge || []).length) parts.push('biết: ' + s.knowledge.slice(-4).join('; ')); if ((s.assets || []).length) parts.push('có: ' + s.assets.slice(-4).join(', ')); return '- [cs:' + key + '] TRẠNG THÁI HIỆN TẠI ' + key + (s.locked ? ' [KHÓA]' : '') + ': ' + parts.join(' | ') + (s.lastChapter ? ' (cập nhật tới ch.' + s.lastChapter + ')' : ''); }
+  for (const [k, l] of [['trust', 'tin tưởng'], ['closeness', 'thân thiết'], ['hostility', 'đối địch'], ['debt', 'nợ ân tình'], ['summary', 'tóm tắt']]) if (s[k]) parts.push(l + ': ' + s[k]);
+  if ((s.sharedSecrets || []).length) parts.push('bí mật chung: ' + s.sharedSecrets.join('; '));
+  return '- [rs:' + key + '] QUAN HỆ HIỆN TẠI ' + key + (s.locked ? ' [KHÓA]' : '') + ': ' + parts.join(' | ') + (s.lastChapter ? ' (ch.' + s.lastChapter + ')' : '');
+}
+
+function plotRetrieve(st, opts) {
+  const pc = plotEnsure(st), o = opts || {}, n = Number(o.chapterNumber) || ((st.chapters || []).length + 1);
+  const bud = o.budgetTokens ? { tokens: o.budgetTokens, mode: 'manual', window: plotModelWindow(st) } : plotBudgetTokens(st);
+  const pov = plotNorm(o.povName || (st.mainCharProfile && st.mainCharProfile.name) || '');
+  const query = String(o.queryText || ''), qNorm = plotNorm(query), qWords = new Set(plotWords(query)), qGrams = plotTrigrams(query);
+  const methodsOn = new Set((pc.retrieval && pc.retrieval.methods) || ['structured', 'keyword', 'semantic', 'relationship']);
+  if (pc.retrieval && pc.retrieval.enabled === false) return plotEmptyPackage(st, n, bud, 'retrieval_disabled');
+  const names = new Set(); (o.characters || []).map(plotNorm).filter(Boolean).forEach(x => names.add(x)); if (pov) names.add(pov);
+  for (const c of (st.characters || [])) if (c && c.name && qNorm.includes(plotNorm(c.name))) names.add(plotNorm(c.name));
+  for (const k of Object.keys(pc.graph.characterStates)) if (qNorm.includes(plotNorm(k))) names.add(plotNorm(k));
+  for (const it of pc.index.characterPlots) if (qNorm.includes(plotNorm(it.name))) names.add(plotNorm(it.name));
+  const locHits = pc.index.locations.filter(l => qNorm.includes(plotNorm(l.name))).map(l => l.id);
+  const arcs = pc.index.mainArcs;
+  const curArc = arcs.find(a => Array.isArray(a.chapterRange) && a.chapterRange.length === 2 && n >= Number(a.chapterRange[0]) && n <= Number(a.chapterRange[1])) || arcs.find(a => a.threadStatus === 'active') || arcs.find(a => a.threadStatus === 'not_started') || null;
+  const cand = new Map();
+  const hit = (it, method, w, reasonTxt) => { let c = cand.get(it.id); if (!c) { c = { item: it, score: 0, methods: new Set(), reasons: [] }; cand.set(it.id, c); } if (!c.methods.has(method)) { c.methods.add(method); c.score += w; } if (reasonTxt && c.reasons.length < 4) c.reasons.push(reasonTxt); };
+  const all = plotAllItems(pc);
+  for (const it of all) {
+    const txt = plotItemText(it), nm = plotNorm(it.name), people = plotItemPeople(it);
+    if (methodsOn.has('structured')) {
+      if (it.type === 'mainPlot') hit(it, 'structured', 10, 'cốt truyện chính');
+      if (curArc && it.id === curArc.id) hit(it, 'structured', 9, 'arc hiện tại');
+      if (it.type === 'worldRules' && it.locked) hit(it, 'structured', 8, 'luật thế giới đã khóa');
+      if (it.type === 'endingPlan' && (it.locked || it.confirmed)) hit(it, 'structured', 3, 'kế hoạch kết thúc đã xác nhận');
+      if ((it.type === 'subplots' || it.type === 'mainArcs') && it.threadStatus === 'active') hit(it, 'structured', 4, 'tuyến đang triển khai');
+      if (locHits.includes(it.id)) hit(it, 'structured', 5, 'địa điểm được nhắc');
+      if (nm && nm.length >= 3 && qNorm.includes(nm)) hit(it, 'structured', 6, 'tên được nhắc trong Outline/gợi ý');
+      if (people.some(p => names.has(p))) hit(it, 'structured', 3, 'nhân vật xuất hiện');
+    }
+    if (methodsOn.has('keyword') && qWords.size) { const w = plotWords(txt); let k = 0; for (const x of w) if (qWords.has(x)) k++; if (k >= 2 || (k === 1 && w.length <= 6)) hit(it, 'keyword', Math.min(5, 1 + k), 'từ khóa trùng (' + k + ')'); }
+    if (methodsOn.has('semantic') && query.length > 20) { const s = plotCosine(qGrams, plotTrigrams(txt)); if (s >= 0.32) hit(it, 'semantic', Math.round(s * 8), 'gần nghĩa (' + s.toFixed(2) + ')'); }
+    if (methodsOn.has('relationship') && people.some(p => names.has(p)) && ['events', 'mysteries', 'foreshadowing', 'relationshipPlots', 'subplots'].includes(it.type)) hit(it, 'relationship', 3, 'liên quan nhân vật ' + people.filter(p => names.has(p)).slice(0, 2).join('/'));
+  }
+  for (const it of all) { // lịch sử xa: sự kiện/manh mối cũ chỉ vào nếu đã có tín hiệu liên quan
+    const ch = plotItemChapter(it), c = cand.get(it.id);
+    if (ch && ch < n && c && ['events', 'foreshadowing', 'mysteries'].includes(it.type)) hit(it, 'historical', 2 + Math.min(2, (n - ch) / 40), 'sự kiện cũ ch.' + ch + ' (cách ' + (n - ch) + ' chương)');
+  }
+  if (methodsOn.has('relationship')) {
+    const ids = new Set([...cand.keys()]);
+    for (const it of all) for (const l of (it.links || [])) { if (typeof l !== 'string') continue; if (ids.has(l) && !cand.has(it.id)) hit(it, 'relationship', 2, 'liên kết tới ' + l); if (ids.has(it.id) && !cand.has(l)) { const t = plotFindItem(pc, l); if (t) hit(t, 'relationship', 2, 'liên kết từ ' + it.id); } }
+  }
+  const excluded = [], mandatory = [], rest = [], constraints = [];
+  for (const [id, c] of [...cand]) {
+    const it = c.item;
+    if (it.type === 'mysteries' && !it.revealed) {
+      const knows = pov && (it.knownBy || []).map(plotNorm).includes(pov);
+      if (!knows) { excluded.push({ id, type: it.type, name: it.name, reason: 'secret_not_allowed', detail: 'POV không biết bí mật này' }); constraints.push('Có một bí mật chưa được phép lộ (' + it.name + '): KHÔNG để nhân vật góc nhìn biết/nhắc tới, không gợi lộ sớm.'); cand.delete(id); continue; }
+    }
+    c.pri = (it.type === 'mainPlot' || (it.locked && ['worldRules', 'mainArcs'].includes(it.type))) ? 0 : (c.reasons.some(r => /Outline|arc hiện tại|địa điểm/.test(r))) ? 1 : (it.locked || it.confirmed) ? 2 : c.methods.has('historical') ? 3 : 4;
+    (c.pri === 0 ? mandatory : rest).push(c);
+  }
+  const done = new Set(excluded.map(e => e.id));
+  for (const it of all) if (!cand.has(it.id) && !done.has(it.id)) { excluded.push({ id: it.id, type: it.type, name: it.name, reason: it.type === 'mysteries' && !it.revealed ? 'secret_not_allowed' : 'not_relevant' }); if (it.type === 'mysteries' && !it.revealed) constraints.push('Có bí mật chưa lộ (' + it.name + '): không tiết lộ nếu Outline không yêu cầu.'); }
+  rest.sort((a, b) => a.pri - b.pri || b.score - a.score);
+  const items = [], lines = [], warnings = []; let used = 0;
+  const take = (c, mode) => { const l = plotLineFor(c.item, mode === 'compressed'), t = plotTok(l); items.push({ id: c.item.id, type: c.item.type, name: c.item.name, kind: 'index', source: (c.item.source && c.item.source.sourceType) || '', chapter: plotItemChapter(c.item) || null, reasons: c.reasons.slice(), methods: [...c.methods], priority: c.pri, tokens: t, mode: mode || 'full', status: c.item.status, version: c.item.version }); lines.push({ section: c.item.type, text: l }); used += t; };
+  for (const c of mandatory) {
+    const t = plotTok(plotLineFor(c.item, false));
+    if (used + t <= bud.tokens) { take(c, 'full'); continue; }
+    const tc = plotTok(plotLineFor(c.item, true));
+    if (used + tc <= bud.tokens) { take(c, 'compressed'); warnings.push({ level: 'warn', code: 'mandatory_compressed', id: c.item.id, message: 'Mục bắt buộc bị rút gọn: ' + c.item.name }); continue; }
+    take(c, 'compressed'); warnings.push({ level: 'error', code: 'mandatory_over_budget', id: c.item.id, message: 'Dữ liệu bắt buộc "' + c.item.name + '" không vừa ngân sách ngữ cảnh — tăng ngân sách hoặc rút gọn mục.' });
+  }
+  const graphLines = [];
+  for (const [k, s] of Object.entries(pc.graph.characterStates)) if (names.has(plotNorm(k))) graphLines.push({ kind: 'cs', key: k, s });
+  for (const [k, s] of Object.entries(pc.graph.relationshipStates)) { const ps = k.split('|').map(plotNorm); if (ps.some(p => names.has(p))) graphLines.push({ kind: 'rs', key: k.replace('|', ' ↔ '), s }); }
+  for (const g of graphLines) {
+    const l = plotStateLine(g.kind === 'cs' ? 'char' : 'rel', g.key, g.s), t = plotTok(l);
+    if (used + t <= bud.tokens) { items.push({ id: (g.kind === 'cs' ? 'cs:' : 'rs:') + g.key, type: g.kind === 'cs' ? 'characterState' : 'relationshipState', name: g.key, kind: 'graph', source: 'plot_evolution', chapter: g.s.lastChapter || null, reasons: ['trạng thái hiện tại của nhân vật/quan hệ xuất hiện trong chương'], methods: ['structured'], priority: 1, tokens: t, mode: 'full', status: g.s.locked ? 'LOCKED' : 'AUTO' }); lines.push({ section: g.kind === 'cs' ? 'characterStates' : 'relationshipStates', text: l }); used += t; }
+    else excluded.push({ id: g.key, type: 'state', name: g.key, reason: 'over_budget' });
+  }
+  for (const c of rest) {
+    const t = plotTok(plotLineFor(c.item, false));
+    if (used + t <= bud.tokens) { take(c, 'full'); continue; }
+    const tc = plotTok(plotLineFor(c.item, true));
+    if (used + tc <= bud.tokens) { take(c, 'compressed'); continue; }
+    excluded.push({ id: c.item.id, type: c.item.type, name: c.item.name, reason: 'over_budget', priority: c.pri, tokens: t });
+    if (c.item.locked || c.item.confirmed) warnings.push({ level: 'warn', code: 'locked_or_confirmed_excluded', id: c.item.id, message: 'Mục ' + (c.item.locked ? 'đã khóa' : 'đã xác nhận') + ' bị loại do hết ngân sách: ' + c.item.name });
+  }
+  const order = ['mainPlot', 'mainArcs', 'subplots', 'worldRules', 'endingPlan', 'characterStates', 'characterPlots', 'relationshipStates', 'relationshipPlots', 'conflicts', 'organizations', 'locations', 'mysteries', 'foreshadowing', 'events'];
+  let rendered = plotRenderBlock(lines, constraints, order, n, curArc);
+  // Tiêu đề mục/ràng buộc cũng tốn token: nếu tổng vẫn vượt ngân sách thì bỏ dần mục ưu tiên THẤP NHẤT (không bao giờ bỏ mục bắt buộc), ghi rõ lý do.
+  while (plotTok(rendered) > bud.tokens) {
+    let k = -1; for (let i = items.length - 1; i >= 0; i--) if (items[i].priority > 0) { if (k < 0 || items[i].priority > items[k].priority) k = i; }
+    if (k < 0) break; const it = items.splice(k, 1)[0], li = lines.findIndex(l => l.text.indexOf('[' + it.id + ']') >= 0); if (li >= 0) lines.splice(li, 1);
+    excluded.push({ id: it.id, type: it.type, name: it.name, reason: 'over_budget', priority: it.priority, tokens: it.tokens });
+    rendered = plotRenderBlock(lines, constraints, order, n, curArc);
+  }
+  return { schema: 1, chapterNumber: n, arcId: curArc ? curArc.id : null, sourceVersion: pc.source.sourceVersion || 0, plotIndexVersion: pc.version, bibleHash: pc.source.contentHash || '', povName: o.povName || (st.mainCharProfile && st.mainCharProfile.name) || '', methods: [...methodsOn], budget: bud, tokenEstimate: plotTok(rendered), items, excluded, warnings, constraints, text: rendered, hash: plotHash(rendered), status: warnings.some(w => w.level === 'error') ? 'overflow' : 'ok', createdAt: plotNow() };
+}
+function plotEmptyPackage(st, n, bud, why) { return { schema: 1, chapterNumber: n, arcId: null, sourceVersion: 0, plotIndexVersion: (st.plotContext && st.plotContext.version) || 0, bibleHash: '', methods: [], budget: bud, tokenEstimate: 0, items: [], excluded: [], warnings: [], constraints: [], text: '', hash: plotHash(''), status: why, createdAt: plotNow() }; }
+function plotRenderBlock(lines, constraints, order, n, curArc) {
+  if (!lines.length && !constraints.length) return '';
+  const out = ['BỐI CẢNH CỐT TRUYỆN TRUY XUẤT CHO CHƯƠNG ' + n + ' (từ Plot Index; mục [KHÓA]/[ĐÃ XÁC NHẬN] là canon, không được mâu thuẫn; mục AI suy luận chỉ để tham khảo, không phải sự thật nếu Outline/tác giả nói khác):'];
+  if (curArc) out.push('Arc hiện tại: ' + curArc.name);
+  for (const sec of order) { const ls = lines.filter(l => l.section === sec); if (ls.length) { out.push('# ' + (PLOT_TYPE_LABEL[sec] || (sec === 'characterStates' ? 'Trạng thái nhân vật' : sec === 'relationshipStates' ? 'Trạng thái quan hệ' : sec))); ls.forEach(l => out.push(l.text)); } }
+  if (constraints.length) { out.push('# Ràng buộc liên tục (Continuity)'); Array.from(new Set(constraints)).forEach(c => out.push('- ' + c)); }
+  return out.join('\n');
+}
+/* Dùng bởi buildContextBlock (client + worker): trả đúng khối văn bản đưa vào prompt VÀ ghi bản ghi để Inspector hiển thị đúng thứ đã gửi. */
+function plotContextBlockForPrompt(st, opts) {
+  if (!st || !plotHasIndex(st)) return '';
+  const pkg = plotRetrieve(st, opts); if (!pkg.text) return '';
+  plotRecordContext(st, pkg, (opts && opts.side) || 'client'); return pkg.text;
+}
+function plotRecordContext(st, pkg, side) {
+  const pc = plotEnsure(st), rec = { hash: pkg.hash, side: side || 'client', at: pkg.createdAt, chapterNumber: pkg.chapterNumber, tokenEstimate: pkg.tokenEstimate, plotIndexVersion: pkg.plotIndexVersion, bibleHash: pkg.bibleHash, itemIds: pkg.items.map(i => i.id), excludedCount: pkg.excluded.length, status: pkg.status };
+  pc.contextLog.push(rec); if (pc.contextLog.length > 8) pc.contextLog.shift(); pc.lastPackage = pkg; return rec;
+}
+function plotSnapshot(st, jobId) { const pc = plotEnsure(st); return { jobId: jobId || '', bibleHash: pc.source.contentHash || '', sourceVersion: pc.source.sourceVersion || 0, plotIndexVersion: pc.version, canonVersion: plotHash(JSON.stringify(st.canonVersion || st.canon || '')), outlineHash: plotHash(String(st.chapterOutline || st.outline || '')), contextHash: (pc.lastPackage && pc.lastPackage.hash) || '', model: String(st.model || ''), at: plotNow() }; }
+function plotSnapshotStale(snap, st) { if (!snap) return { stale: false, diffs: [] }; const pc = plotEnsure(st), diffs = []; if (snap.plotIndexVersion !== pc.version) diffs.push('Plot Index'); if (snap.bibleHash && snap.bibleHash !== pc.source.contentHash) diffs.push('Story Bible'); return { stale: diffs.length > 0, diffs }; }
+function plotCompareContexts(a, b) { const sa = new Set(a.itemIds || []), sb = new Set(b.itemIds || []); return { sameHash: a.hash === b.hash, sameIndexVersion: a.plotIndexVersion === b.plotIndexVersion, sameBible: a.bibleHash === b.bibleHash, onlyA: [...sa].filter(x => !sb.has(x)), onlyB: [...sb].filter(x => !sa.has(x)) }; }
+
+/* ---------- PLOT EVOLUTION: trích sự kiện sau chương, mọi cập nhật PHẢI có bằng chứng (chương + đoạn + trích dẫn) ---------- */
+const PLOT_EVO_TYPES = ['characterState', 'relationship', 'event', 'secretRevealed', 'foreshadow', 'thread', 'canonChange'];
+const PLOT_CHAR_FIELDS = ['location', 'condition', 'goals', 'psych', 'knowledge', 'assets', 'abilities'];
+const PLOT_REL_FIELDS = ['trust', 'closeness', 'hostility', 'debt', 'summary', 'sharedSecret'];
+const PLOT_THREAD_STATUS = ['not_started', 'active', 'paused', 'waiting', 'done', 'changed'];
+function plotChapterKey(ch) { return String((ch && (ch.id || ch.chapterId)) || ('n' + (ch && (ch.number || ch.chapterNumber) || 0))); }
+function plotChapterNum(ch, st) { const n = Number(ch && (ch.number || ch.chapterNumber)); if (Number.isFinite(n) && n > 0) return n; const i = ((st && st.chapters) || []).indexOf(ch); return i >= 0 ? i + 1 : 0; }
+function plotNumberParagraphs(text) { const parts = String(text || '').split(/\n\s*\n/).map(s => s.trim()).filter(Boolean); return parts.map((t, i) => ({ i: i + 1, text: t })); }
+function plotEvolutionParts(text, maxChars) { // chia chương dài thành nhiều lượt AI mà vẫn giữ số đoạn gốc
+  const ps = plotNumberParagraphs(text), out = []; let cur = [], len = 0; maxChars = maxChars || 12000;
+  for (const p of ps) { if (len + p.text.length > maxChars && cur.length) { out.push(cur); cur = []; len = 0; } cur.push(p); len += p.text.length; }
+  if (cur.length) out.push(cur); return out;
+}
+function plotEvolutionPrompt(st, ch, paras, partInfo) {
+  const pc = plotEnsure(st), n = plotChapterNum(ch, st);
+  const chars = Array.from(new Set(((st.characters || []).map(c => c && c.name).filter(Boolean)).concat(Object.keys(pc.graph.characterStates)))).slice(0, 60).join(', ');
+  const threads = ['mainArcs', 'subplots', 'mysteries', 'foreshadowing'].flatMap(t => pc.index[t].map(x => t + ':' + x.name)).slice(0, 60).join('; ');
+  return ['Bạn phân tích CHƯƠNG ' + n + (partInfo ? ' (phần ' + partInfo + ')' : '') + ' để cập nhật bộ nhớ cốt truyện. CHỈ ghi điều được VIẾT RÕ trong chương; không suy diễn thành sự thật. Mỗi đề xuất BẮT BUỘC có evidence = {"paragraph": số đoạn [P#], "quote": cụm NGUYÊN VĂN ≥ 12 ký tự lấy từ đúng đoạn đó}. Đề xuất không có bằng chứng sẽ bị loại.',
+    'Trả DUY NHẤT JSON: {"proposals":[...]}. Loại đề xuất:',
+    '- {"type":"characterState","name":"","field":"location|condition|goals|psych|knowledge|assets|abilities","value":"","confidence":0..1,"evidence":{}}',
+    '- {"type":"relationship","a":"","b":"","field":"trust|closeness|hostility|debt|summary|sharedSecret","value":"","confidence":0..1,"evidence":{}}',
+    '- {"type":"event","name":"","summary":"","participants":[],"location":"","time":"","causes":[],"effects":[],"threads":[],"confidence":0..1,"evidence":{}}',
+    '- {"type":"secretRevealed","name":"tên bí mật","revealedTo":[],"confidence":0..1,"evidence":{}}',
+    '- {"type":"foreshadow","name":"","action":"plant|resolve|change","summary":"","confidence":0..1,"evidence":{}}',
+    '- {"type":"thread","name":"tên arc/tuyến","status":"' + PLOT_THREAD_STATUS.join('|') + '","confidence":0..1,"evidence":{}}',
+    '- {"type":"canonChange","target":"","description":"điều chương này có vẻ đổi canon/định hướng","confidence":0..1,"evidence":{}}',
+    'Nhân vật đã biết: ' + (chars || '(chưa có)') + '. Tuyến/bí mật đã biết: ' + (threads || '(chưa có)') + '. Dùng đúng tên đã có.',
+    '=== CHƯƠNG ' + n + ' (đánh số đoạn) ===', paras.map(p => '[P' + p.i + '] ' + p.text).join('\n\n')].join('\n');
+}
+function plotParseEvolution(raw, ch, st) {
+  const parsed = plotParseJson(raw), arr = parsed && Array.isArray(parsed.proposals) ? parsed.proposals : (Array.isArray(parsed) ? parsed : null);
+  if (!arr) return { accepted: [], rejected: [], error: 'Model không trả JSON proposals hợp lệ' };
+  const paras = plotNumberParagraphs(ch && ch.text), norm = paras.map(p => plotNorm(p.text).replace(/\s+/g, ' ')), textHash = plotHash(String((ch && ch.text) || '')), n = plotChapterNum(ch, st);
+  const accepted = [], rejected = [];
+  for (const p of arr) {
+    if (!p || typeof p !== 'object' || !PLOT_EVO_TYPES.includes(p.type)) { rejected.push({ proposal: p, reason: 'bad_type' }); continue; }
+    const ev = p.evidence || {}, q = plotNorm(String(ev.quote || '')).replace(/\s+/g, ' ').trim();
+    if (q.length < 12) { rejected.push({ proposal: p, reason: 'no_evidence' }); continue; }
+    let pi = Number(ev.paragraph) - 1, relocated = false;
+    if (!(pi >= 0 && pi < norm.length && norm[pi].includes(q))) { pi = norm.findIndex(t => t.includes(q)); relocated = pi >= 0; }
+    if (pi < 0) { rejected.push({ proposal: p, reason: 'evidence_not_in_chapter' }); continue; }
+    const key = p.type === 'relationship' ? [p.a, p.b].map(plotNorm).sort().join('|') + '|' + p.field : (p.name || p.target || '') + '|' + (p.field || p.action || p.status || '');
+    const clean = Object.assign({}, p); delete clean.evidence;
+    accepted.push({ id: 'pe_' + plotHash(plotChapterKey(ch) + textHash + p.type + plotNorm(key) + plotNorm(String(p.value || p.summary || p.description || ''))), type: p.type, proposal: clean, confidence: Math.max(0, Math.min(1, Number(p.confidence) || 0.6)), evidence: { chapterId: plotChapterKey(ch), chapterNumber: n, paragraph: pi + 1, quote: String(ev.quote).slice(0, 240), textHash, relocated } });
+  }
+  return { accepted, rejected };
+}
+function plotRelKey(a, b) { const x = [String(a || '').trim(), String(b || '').trim()].sort((m, k) => plotNorm(m).localeCompare(plotNorm(k))); return x[0] + '|' + x[1]; }
+function plotCharStateLocked(st, name) {
+  const pc = plotEnsure(st), nn = plotNorm(name), gs = pc.graph.characterStates; for (const k of Object.keys(gs)) if (plotNorm(k) === nn && gs[k].locked) return true;
+  return pc.index.characterPlots.some(x => x.locked && plotNorm(x.name) === nn && x.lockScope === 'state');
+}
+function plotEvoSafe(entry, pc) { // đề xuất "an toàn": cập nhật trạng thái theo sự kiện đã xảy ra, có bằng chứng, độ tin cậy đủ
+  const p = entry.proposal; if (entry.confidence < 0.55) return false;
+  if (['canonChange', 'secretRevealed'].includes(entry.type)) return false;
+  if (entry.type === 'foreshadow' && p.action !== 'plant') return false;
+  return true;
+}
+function plotApplyProposal(st, entry, actor) {
+  // Trả {status:'applied'|'blocked_locked'|'conflict'|'unknown_target'|'pending', reason}. KHÔNG bao giờ ghi vào mục LOCKED khi actor !== 'author'-override.
+  const pc = plotEnsure(st), p = entry.proposal, ev = entry.evidence, n = ev.chapterNumber, evRef = { chapterId: ev.chapterId, chapterNumber: n, paragraph: ev.paragraph, quote: ev.quote };
+  const meta = { sourceType: actor === 'author' ? 'author_confirmed' : 'ai_extracted', sourceId: entry.id, chapterId: ev.chapterId, chapterNumber: n, sourceLocation: { chapter: n, paragraph: ev.paragraph }, evidence: evRef };
+  if (entry.type === 'characterState') {
+    if (!PLOT_CHAR_FIELDS.includes(p.field) || !String(p.name || '').trim()) return { status: 'pending', reason: 'bad_fields' };
+    if (plotCharStateLocked(st, p.name)) { pc.blocked.push({ at: plotNow(), id: 'cs:' + p.name, type: 'characterState', name: p.name, reason: 'locked', proposed: { [p.field]: p.value }, by: 'evolution' }); return { status: 'blocked_locked', reason: 'Trạng thái nhân vật đã khóa' }; }
+    const key = Object.keys(pc.graph.characterStates).find(k => plotNorm(k) === plotNorm(p.name)) || String(p.name).trim(), s = pc.graph.characterStates[key] = pc.graph.characterStates[key] || { history: [] };
+    const before = s[p.field] == null ? null : JSON.parse(JSON.stringify(s[p.field])), val = String(p.value || '').slice(0, 300);
+    if (['knowledge', 'assets', 'abilities'].includes(p.field)) { s[p.field] = s[p.field] || []; if (!s[p.field].includes(val)) s[p.field].push(val); } else s[p.field] = val;
+    s.history.push({ chapter: n, field: p.field, before, value: val, evidence: evRef, proposalId: entry.id, at: plotNow() }); s.lastChapter = Math.max(s.lastChapter || 0, n); plotBump(pc); return { status: 'applied' };
+  }
+  if (entry.type === 'relationship') {
+    if (!PLOT_REL_FIELDS.includes(p.field) || !p.a || !p.b) return { status: 'pending', reason: 'bad_fields' };
+    const key = Object.keys(pc.graph.relationshipStates).find(k => k.split('|').map(plotNorm).sort().join('|') === [p.a, p.b].map(plotNorm).sort().join('|')) || plotRelKey(p.a, p.b), cur = pc.graph.relationshipStates[key];
+    if (cur && cur.locked) { pc.blocked.push({ at: plotNow(), id: 'rs:' + key, type: 'relationshipState', name: key, reason: 'locked', proposed: { [p.field]: p.value }, by: 'evolution' }); return { status: 'blocked_locked', reason: 'Quan hệ đã khóa' }; }
+    const s = pc.graph.relationshipStates[key] = cur || { history: [] }, val = String(p.value || '').slice(0, 300), before = s[p.field] == null ? null : JSON.parse(JSON.stringify(s[p.field]));
+    if (p.field === 'sharedSecret') { s.sharedSecrets = s.sharedSecrets || []; if (!s.sharedSecrets.includes(val)) s.sharedSecrets.push(val); } else s[p.field] = val;
+    s.history.push({ chapter: n, field: p.field, before, value: val, evidence: evRef, proposalId: entry.id, at: plotNow() }); s.lastChapter = Math.max(s.lastChapter || 0, n); plotBump(pc); return { status: 'applied' };
+  }
+  if (entry.type === 'event') {
+    if (!String(p.name || '').trim()) return { status: 'pending', reason: 'no_name' };
+    const it = plotMkItem('events', { name: p.name, summary: p.summary, participants: p.participants, location: p.location, time: p.time, chapter: n, confidence: entry.confidence, links: [] }, meta);
+    it.causes = Array.isArray(p.causes) ? p.causes.slice(0, 10).map(String) : []; it.effects = Array.isArray(p.effects) ? p.effects.slice(0, 10).map(String) : []; it.threads = Array.isArray(p.threads) ? p.threads.slice(0, 10).map(String) : []; it.evidence = [evRef];
+    it.id = plotItemId('events', p.name, String(n)); it.chapter = n;
+    const r = plotWriteItem(pc, it, actor === 'author' ? 'author' : 'ai', { by: 'evolution' });
+    if (r.action === 'blocked_locked') return { status: 'blocked_locked', reason: 'Sự kiện đã khóa' }; if (r.action === 'conflict') return { status: 'conflict', reason: 'Mâu thuẫn mục đã xác nhận' };
+    if (r.item && r.item !== it) { r.item.evidence = (r.item.evidence || []).concat([evRef]); } return { status: 'applied', itemId: r.item.id };
+  }
+  if (entry.type === 'foreshadow') {
+    const nm = String(p.name || '').trim(); if (!nm) return { status: 'pending', reason: 'no_name' };
+    const ex = pc.index.foreshadowing.find(x => plotNorm(x.name) === plotNorm(nm));
+    if (p.action === 'plant' || !ex) { const it = plotMkItem('foreshadowing', { name: nm, summary: p.summary, plantedChapter: n, chapter: n, confidence: entry.confidence }, meta); it.evidence = [evRef]; const r = plotWriteItem(pc, it, actor === 'author' ? 'author' : 'ai', { by: 'evolution' }); return r.action === 'blocked_locked' ? { status: 'blocked_locked', reason: 'Foreshadowing đã khóa' } : { status: 'applied', itemId: r.item.id }; }
+    if (ex.locked && actor !== 'author') { pc.blocked.push({ at: plotNow(), id: ex.id, type: 'foreshadowing', name: ex.name, reason: 'locked', proposed: { threadStatus: p.action === 'resolve' ? 'resolved' : 'changed' }, by: 'evolution' }); return { status: 'blocked_locked', reason: 'Foreshadowing đã khóa' }; }
+    if (ex.locked) return { status: 'blocked_locked', reason: 'Mở khóa trước khi chấp nhận thay đổi mục đã khóa' };
+    plotSnapshotItem(ex, actor); ex.threadStatus = p.action === 'resolve' ? 'resolved' : 'changed'; ex.evidence = (ex.evidence || []).concat([evRef]); ex.updatedAt = plotNow(); ex.version++; plotBump(pc); return { status: 'applied', itemId: ex.id };
+  }
+  if (entry.type === 'thread') {
+    const ex = ['mainArcs', 'subplots'].flatMap(t => pc.index[t]).find(x => plotNorm(x.name) === plotNorm(p.name)); if (!ex) return { status: 'unknown_target', reason: 'Không tìm thấy tuyến "' + p.name + '"' };
+    if (!PLOT_THREAD_STATUS.includes(p.status)) return { status: 'pending', reason: 'bad_status' };
+    if (ex.locked) { pc.blocked.push({ at: plotNow(), id: ex.id, type: ex.type, name: ex.name, reason: 'locked', proposed: { threadStatus: p.status }, by: 'evolution' }); return { status: 'blocked_locked', reason: 'Tuyến đã khóa' }; }
+    if (ex.confirmed && actor !== 'author') { pc.conflicts.push({ id: 'cf_' + plotHash(ex.id + p.status + entry.id), at: plotNow(), itemId: ex.id, name: ex.name, fields: ['threadStatus'], proposed: { threadStatus: p.status }, current: { threadStatus: ex.threadStatus }, evidence: evRef, status: 'pending' }); return { status: 'conflict', reason: 'Tuyến đã xác nhận — cần tác giả duyệt' }; }
+    plotSnapshotItem(ex, actor); ex.threadStatus = p.status; ex.evidence = (ex.evidence || []).concat([evRef]); ex.updatedAt = plotNow(); ex.version++; plotBump(pc); return { status: 'applied', itemId: ex.id };
+  }
+  if (entry.type === 'secretRevealed') {
+    const ex = pc.index.mysteries.find(x => plotNorm(x.name) === plotNorm(p.name)); if (!ex) return { status: 'unknown_target', reason: 'Không tìm thấy bí mật "' + p.name + '"' };
+    if (ex.locked) { pc.blocked.push({ at: plotNow(), id: ex.id, type: 'mysteries', name: ex.name, reason: 'locked', proposed: { revealed: true }, by: 'evolution' }); return { status: 'blocked_locked', reason: 'Bí mật đã khóa' }; }
+    if (actor !== 'author') return { status: 'pending', reason: 'Lộ bí mật là thay đổi canon — cần tác giả duyệt' };
+    plotSnapshotItem(ex, actor); ex.revealed = true; ex.knownBy = Array.from(new Set((ex.knownBy || []).concat(Array.isArray(p.revealedTo) ? p.revealedTo.map(String) : []))); ex.evidence = (ex.evidence || []).concat([evRef]); ex.updatedAt = plotNow(); ex.version++; plotBump(pc); return { status: 'applied', itemId: ex.id };
+  }
+  return { status: 'pending', reason: 'Thay đổi canon/định hướng — cần tác giả duyệt' }; // canonChange
+}
+function plotApplyEvolution(st, ch, accepted, opts) {
+  const pc = plotEnsure(st), o = opts || {}, key = plotChapterKey(ch), textHash = plotHash(String((ch && ch.text) || '')), prev = pc.evolution.applied[key];
+  if (prev && prev.textHash === textHash && !o.force) return { skipped: 'already_applied', applied: 0, review: 0 };
+  if (prev && prev.textHash !== textHash) plotRevertChapter(st, key); // chương đã sửa/viết lại: gỡ ảnh hưởng bản cũ trước, tránh trùng
+  const auto = o.autoApplySafe != null ? !!o.autoApplySafe : pc.contextPolicy.allowAutoUpdate !== false, have = new Set(pc.evolution.review.map(r => r.id)), rep = { applied: 0, pending: 0, blocked: 0, conflicts: 0, duplicates: 0, unknown: 0 }, ids = [];
+  for (const e of accepted) {
+    if (have.has(e.id)) { rep.duplicates++; continue; }
+    const entry = { id: e.id, type: e.type, proposal: e.proposal, confidence: e.confidence, evidence: e.evidence, chapterId: key, chapterNumber: e.evidence.chapterNumber, createdAt: plotNow(), status: 'pending', reason: '' };
+    if (auto && plotEvoSafe(entry, pc)) { const r = plotApplyProposal(st, entry, 'ai'); entry.status = r.status; entry.reason = r.reason || ''; entry.resultItemId = r.itemId; }
+    else entry.reason = entry.confidence < 0.55 ? 'Độ tin cậy thấp' : 'Cần tác giả duyệt';
+    if (entry.status === 'applied') rep.applied++; else if (entry.status === 'blocked_locked') rep.blocked++; else if (entry.status === 'conflict') rep.conflicts++; else if (entry.status === 'unknown_target') rep.unknown++; else rep.pending++;
+    pc.evolution.review.push(entry); ids.push(entry.id);
+  }
+  pc.evolution.applied[key] = { at: plotNow(), textHash, proposalIds: ids.concat(prev && prev.textHash === textHash ? prev.proposalIds : []) };
+  if (pc.evolution.review.length > 600) pc.evolution.review.splice(0, pc.evolution.review.length - 600);
+  return rep;
+}
+function plotRevertChapter(st, chapterKey) {
+  const pc = plotEnsure(st); let removed = 0;
+  for (const t of PLOT_TYPES) { const l = pc.index[t]; for (let i = l.length - 1; i >= 0; i--) { const x = l[i]; if (x.locked || x.confirmed) continue; if (x.source && x.source.chapterId === chapterKey && x.source.sourceType === 'ai_extracted' && (t === 'events' || t === 'foreshadowing')) { l.splice(i, 1); removed++; } } }
+  for (const g of [pc.graph.characterStates, pc.graph.relationshipStates]) for (const k of Object.keys(g)) {
+    const s = g[k]; if (s.locked) continue; const keep = [], drop = (s.history || []).filter(h => h.evidence && h.evidence.chapterId === chapterKey);
+    if (!drop.length) continue; for (const h of drop.slice().reverse()) { if (h.before == null) delete s[h.field === 'sharedSecret' ? 'sharedSecrets' : h.field]; else s[h.field === 'sharedSecret' ? 'sharedSecrets' : h.field] = h.before; removed++; }
+    s.history = (s.history || []).filter(h => !(h.evidence && h.evidence.chapterId === chapterKey)); const last = s.history[s.history.length - 1]; s.lastChapter = last ? last.chapter : 0;
+  }
+  pc.evolution.review = pc.evolution.review.filter(r => !(r.chapterId === chapterKey && r.status === 'applied')); delete pc.evolution.applied[chapterKey]; if (removed) plotBump(pc); return { removed };
+}
+function plotReviewDecide(st, id, decision, patch) {
+  const pc = plotEnsure(st), e = pc.evolution.review.find(r => r.id === id); if (!e) return { ok: false, reason: 'not_found' };
+  if (decision === 'reject') { e.status = 'rejected'; e.decidedAt = plotNow(); return { ok: true, entry: e }; }
+  if (e.status === 'applied') return { ok: false, reason: 'already_applied' };
+  if (decision === 'edit' && patch) Object.assign(e.proposal, patch);
+  const r = plotApplyProposal(st, e, 'author');
+  if (r.status === 'applied') { e.status = 'applied'; e.decidedAt = plotNow(); e.resultItemId = r.itemId; return { ok: true, entry: e }; }
+  e.reason = r.reason || e.reason; if (r.status === 'blocked_locked') e.status = 'blocked_locked'; return { ok: false, reason: r.status, detail: r.reason, entry: e };
+}
+function plotAcceptAllSafe(st) { const pc = plotEnsure(st); let n = 0; for (const e of pc.evolution.review.filter(r => r.status === 'pending' && plotEvoSafe(r, pc))) { const r = plotReviewDecide(st, e.id, 'accept'); if (r.ok) n++; } return n; }
+async function plotRunEvolution(st, ch, callFn, opts) {
+  const parts = plotEvolutionParts(ch && ch.text, (opts && opts.maxChars) || 12000), all = [], rejected = []; let err = '';
+  for (let i = 0; i < parts.length; i++) {
+    try { const raw = await callFn(plotEvolutionPrompt(st, ch, parts[i], parts.length > 1 ? (i + 1) + '/' + parts.length : '')), r = plotParseEvolution(raw, ch, st); if (r.error) { err = r.error; continue; } all.push(...r.accepted); rejected.push(...r.rejected); }
+    catch (e) { err = String((e && e.message) || e).slice(0, 200); }
+  }
+  if (err && !all.length) return { ok: false, error: err, rejected: rejected.length };
+  const seen = new Set(), uniq = all.filter(a => !seen.has(a.id) && seen.add(a.id));
+  const rep = plotApplyEvolution(st, ch, uniq, opts); return Object.assign({ ok: true, rejected: rejected.length, partialError: err || '' }, rep);
+}
+function plotQueryForChapter(st, n, priorChapters) {
+  const ol = typeof outlineOf === 'function' ? outlineOf(st, n) : null, prior = Array.isArray(priorChapters) ? priorChapters : ((st && st.chapters) || []);
+  const olText = ol ? (typeof ol === 'string' ? ol : [ol.title, ol.summary, ol.beat, ol.text, Array.isArray(ol.beats) ? ol.beats.join(' ') : '', Array.isArray(ol.chapters) ? JSON.stringify(ol.chapters.filter(c => c && Number(c.number || c.chapter) === n)) : ''].filter(Boolean).join('\n')) : '';
+  const last = prior.length ? String((prior[prior.length - 1] || {}).text || '').slice(-1500) : '';
+  return [olText, st && st.directive, st && st.nextChapterHint, last].filter(Boolean).join('\n');
+}
+function plotContextForChapter(st, n, priorChapters, side) { return plotContextBlockForPrompt(st, { chapterNumber: n, queryText: plotQueryForChapter(st, n, priorChapters), side: side || plotSideDefault() }); }
+/* Bản ghi gọn về Context Package THỰC TẾ đã đưa vào prompt (Worker lưu vào adaptiveStats; Inspector đọc lại để đối chiếu Client/Worker). */
+function plotChapterRecord(st) {
+  const pc = st && st.plotContext, p = pc && pc.lastPackage; if (!p) return null;
+  return { hash: p.hash, side: (pc.contextLog && pc.contextLog.length ? pc.contextLog[pc.contextLog.length - 1].side : ''), chapterNumber: p.chapterNumber, tokenEstimate: p.tokenEstimate, plotIndexVersion: p.plotIndexVersion, bibleHash: p.bibleHash, log: (pc.contextLog || []).map(r => ({ hash: r.hash, side: r.side, chapterNumber: r.chapterNumber, tokenEstimate: r.tokenEstimate })), itemIds: p.items.map(i => i.id), items: p.items.map(i => ({ id: i.id, type: i.type, name: i.name, reasons: i.reasons, tokens: i.tokens, mode: i.mode })), excluded: p.excluded.filter(e => e.reason !== 'not_relevant').slice(0, 60), excludedNotRelevant: p.excluded.filter(e => e.reason === 'not_relevant').length, warnings: p.warnings, status: p.status, text: String(p.text || '').slice(0, 16000), snapshot: st.plotSnapshot || null };
+}
+/* Bản gọn của plotContext để gửi job nền: bỏ lịch sử/nhật ký nặng, giữ nguyên Plot Index + đồ thị trạng thái + phiên bản. */
+function slimPlotForJob(pc) {
+  if (!pc) return null; const o = JSON.parse(JSON.stringify(pc, (k, v) => (k === 'history' && Array.isArray(v)) || k === 'lastPackage' || k === 'contextLog' || k === 'blocked' ? undefined : v));
+  if (o.evolution) o.evolution = { applied: o.evolution.applied || {}, review: [] }; if (o.indexing) o.indexing.chunks = []; return o;
+}
+/* Khóa HỒ SƠ nhân vật (cờ profileLocked, tách khỏi cờ `locked` cũ = khóa tier): AI/hậu kỳ không được ghi vào hồ sơ. Client và Worker cùng gọi hàm này TRƯỚC khi ghi. */
+function characterWriteBlocked(st, name) {
+  const nn = plotNorm(name); if (!nn || !st) return false;
+  const hit = c => c && c.profileLocked === true && (plotNorm(c.name) === nn || (Array.isArray(c.aliases) && c.aliases.some(a => plotNorm(a) === nn)));
+  if (hit(st.mainCharProfile) || (st.characters || []).some(hit)) return true;
+  const pc = st.plotContext; return !!(pc && pc.index && (pc.index.characterPlots || []).some(x => x.locked && x.lockScope === 'profile' && plotNorm(x.name) === nn));
+}
+function plotNoteBlockedWrite(st, name, update, by) {
+  const pc = plotEnsure(st); pc.blocked.push({ at: plotNow(), id: 'profile:' + name, type: 'characterProfile', name, reason: 'locked', proposed: plotPick(update || {}, Object.keys(update || {}).filter(k => update[k] && typeof update[k] !== 'object').slice(0, 12)), by: by || 'postprocess' }); if (pc.blocked.length > 200) pc.blocked.shift(); plotLog(pc, { op: 'blocked_profile_write', id: name, actor: 'ai' });
+}
+function plotSideDefault() { return typeof window === 'undefined' ? 'worker' : 'client'; }
+/* Khối Plot cho MỘT scene: truy vấn = mục đích/địa điểm/beat của scene + chỉ dẫn chương; ngân sách nhỏ hơn bản chương để không phình prompt scene. */
+function plotContextForScene(st, n, priorChapters, scene) {
+  if (!st || !plotHasIndex(st)) return '';
+  const sc = scene || {}, sq = [sc.purpose, sc.location, sc.time, Array.isArray(sc.beats) ? sc.beats.join(' ') : '', sc.handoff].filter(Boolean).join('\n');
+  return plotContextBlockForPrompt(st, { chapterNumber: n, queryText: sq + '\n' + plotQueryForChapter(st, n, priorChapters), characters: Array.isArray(sc.characters) ? sc.characters : [], budgetTokens: Math.min(plotBudgetTokens(st).tokens, 1800), side: plotSideDefault() });
 }
 

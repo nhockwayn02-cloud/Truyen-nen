@@ -1,0 +1,52 @@
+// @suite e2e
+/* V14.11.2 — Trình duyệt thật (Chromium, viewport iPhone giả lập; mock model, KHÔNG gọi model thật):
+   Plot Control Center hiển thị/khóa/sửa thật, lập chỉ mục bằng callAI mock có coverage, Inspector hiển thị ĐÚNG khối prompt của buildContextBlock,
+   plotContext được lưu & nạp lại sau reload, hậu kỳ client không ghi vào hồ sơ nhân vật bị khóa, không tràn ngang trên iPhone. */
+const { chromium, devices } = require('playwright'); const path = require('path'); const assert = require('assert');
+const res = []; const ok = (n, c, d) => { res.push({ n, pass: !!c }); console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : ' - ' + (d || ''))); };
+(async () => {
+  const b = await chromium.launch(), ctx = await b.newContext(Object.assign({}, devices['iPhone 13'])); await ctx.addInitScript('window.__XTA_TEST__=true'); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e.message)));
+  let calls = 0;
+  await p.route('**/mock/chat/completions', async r => { calls++; const body = JSON.parse(r.request().postData() || '{}'), prompt = String((body.messages || []).slice(-1)[0].content || '');
+    let out = '{}';
+    if (/lập CHỈ MỤC/.test(prompt)) { const seg = prompt.split('=== ĐOẠN STORY BIBLE ===')[1] || ''; const a = []; for (const m of seg.matchAll(/\[ARC\] ([^|\n]+)\| ([^\n]+)/g)) a.push({ name: m[1].trim(), summary: m[2].trim(), quote: m[1].trim(), confidence: 0.9, threadStatus: 'active', chapterRange: [1, 99] }); out = JSON.stringify({ mainArcs: a }); }
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ message: { content: out }, finish_reason: 'stop' }] }) }); });
+  await p.goto('file://' + path.join(__dirname, '../index.html')); await p.waitForTimeout(1500);
+  ok('0 không lỗi JS khi nạp trang + có Plot Center', errs.length === 0 && await p.evaluate(() => !!document.getElementById('plotCenter') && document.getElementById('plotCenter').innerHTML.length > 50), errs.join(' | '));
+  ok('0b hàm lõi dùng chung có mặt trong client (cùng nguồn với worker)', await p.evaluate(() => ['plotRetrieve', 'plotRunIndexing', 'plotWriteItem', 'characterWriteBlocked', 'plotApplyEvolution'].every(f => typeof __XTA__.core[f] === 'function')));
+  await p.evaluate(() => { const s = __xta.state; s.apiEndpoint = 'http://mock/chat/completions'; s.apiKey = 'k-test-123456'; s.model = 'MAIN'; s.mainPlot = Array.from({ length: 30 }, (_, i) => 'Đoạn nền ' + i + ' ' + 'sương mù '.repeat(60) + (i % 6 === 0 ? '\n[ARC] Arc-' + i + ' | mô tả arc số ' + i : '')).join('\n\n'); s.mainCharProfile = { name: 'Lục Vân' }; s.characters = [{ id: 'c1', name: 'Trần Khải', tier: 'supporting', history: [] }]; __xta.persist(); });
+  await p.click('#paneTabs [data-pane="side"]'); await p.evaluate(() => document.getElementById('plotCenter').scrollIntoView()); if (!(await p.isVisible('#plotCenter'))) await p.click('#plotCenterSection .section-head');
+  await p.evaluate(() => window.__plotUI.runIndexing(false)); await p.waitForTimeout(500);
+  const cov = await p.evaluate(() => __XTA__.core.plotCoverageReport(__xta.state)); ok('1 lập chỉ mục thật qua callAI mock: nhiều lô, hoàn thành, coverage 100%', cov.chunksTotal >= 5 && cov.chunksDone === cov.chunksTotal && cov.progress === 100 && calls >= cov.chunksTotal, JSON.stringify(cov) + ' calls=' + calls);
+  ok('1b mọi Arc ở cả GIỮA Bible đều vào chỉ mục', await p.evaluate(() => __xta.state.plotContext.index.mainArcs.length === 5), await p.evaluate(() => __xta.state.plotContext.index.mainArcs.length));
+  ok('2 UI hiển thị thẻ mục + nhãn "AI quản lý"', await p.evaluate(() => /Arc-0/.test(document.getElementById('plotCenter').innerText) && /AI quản lý/.test(document.getElementById('plotCenter').innerText)));
+  // KHÓA qua nút thật
+  const id0 = await p.evaluate(() => __xta.state.plotContext.index.mainArcs[0].id);
+  await p.click('#plotCenter [data-pc="lock"][data-id="' + id0 + '"]'); ok('3 bấm KHÓA: dữ liệu LOCKED thật + nhãn "Đã khóa"', await p.evaluate(i => __XTA__.core.plotFindItem(__xta.state.plotContext, i).locked === true && /Đã khóa/.test(document.getElementById('plotCenter').innerText), id0));
+  const blocked = await p.evaluate(i => { const pc = __xta.state.plotContext, it = __XTA__.core.plotFindItem(pc, i), before = it.summary; const r = __XTA__.core.plotWriteItem(pc, Object.assign(JSON.parse(JSON.stringify(it)), { summary: 'AI GHI ĐÈ' }), 'ai'); return { a: r.action, same: __XTA__.core.plotFindItem(pc, i).summary === before }; }, id0); ok('3b AI ghi đè mục khóa trong trình duyệt bị chặn ở tầng ghi', blocked.a === 'blocked_locked' && blocked.same, JSON.stringify(blocked));
+  await p.evaluate(() => window.__plotUI.runIndexing(true)); ok('3c chạy lại indexing toàn bộ: mục khóa không bị đổi, không tạo trùng', await p.evaluate(i => __XTA__.core.plotFindItem(__xta.state.plotContext, i).locked && __xta.state.plotContext.index.mainArcs.length === 5 && __XTA__.core.plotFindItem(__xta.state.plotContext, i).summary !== 'AI GHI ĐÈ', id0));
+  // sửa thủ công
+  await p.click('#plotCenter [data-pc="edit"][data-id="' + (await p.evaluate(() => __xta.state.plotContext.index.mainArcs[1].id)) + '"]'); await p.fill('#plotCenter [data-pc-field="summary"]', 'Tác giả sửa tay'); await p.click('#plotCenter [data-pc="save"]');
+  ok('4 sửa thủ công: lưu, thành Đã xác nhận', await p.evaluate(() => { const a = __xta.state.plotContext.index.mainArcs[1]; return a.summary === 'Tác giả sửa tay' && a.status === 'CONFIRMED'; }));
+  // Inspector = prompt thật
+  await p.evaluate(() => { const s = __xta.state; s.chapters = [{ number: 1, title: 'c1', text: 'Lục Vân đi dạo.\n\nTrần Khải đợi sẵn ở cổng.', wordCount: 8, status: 'COMPLETE' }]; s.directive = 'Arc-0 mô tả arc số 0'; });
+  const ctxText = await p.evaluate(() => { const t = __xta.buildContextBlock({ chapterNumber: 2 }); return { t, last: __xta.state.plotContext.lastPackage }; });
+  ok('5 buildContextBlock thật chứa ĐÚNG khối Plot Index mà Inspector ghi lại (không phải bảng giả)', ctxText.last && ctxText.last.text.length > 50 && ctxText.t.includes(ctxText.last.text), ctxText.last && ctxText.last.text.slice(0, 80));
+  await p.click('#plotCenter [data-pc="tab"][data-v="inspector"]'); await p.click('#plotCenter [data-pc="ins-last"]');
+  const insp = await p.evaluate(() => document.getElementById('plotCenter').innerText); ok('5b Inspector hiển thị hash + nguồn + bị loại + preview đúng khối prompt', insp.includes(ctxText.last.hash) && /Nguồn đã đưa vào prompt/.test(insp) && /Bị loại/.test(insp) && insp.includes(ctxText.last.text.split('\n')[1].slice(0, 30)), insp.slice(0, 200));
+  // lưu & nạp lại
+  await p.evaluate(() => __xta.persistNow ? __xta.persistNow() : __xta.persist()); await p.waitForTimeout(800); await p.reload(); await p.waitForTimeout(1800);
+  ok('6 reload: plotContext + khóa còn nguyên (lưu IndexedDB, hydrate)', await p.evaluate(i => { const pc = __xta.state.plotContext; if (!pc) return false; const it = __XTA__.core.plotFindItem(pc, i); return !!it && it.locked && pc.index.mainArcs.length === 5 && pc.indexing.status === 'completed'; }, id0));
+  // migration/backup: record V14.11.1 (không có plotContext) mở được; backup có plotContext nạp lại nguyên vẹn
+  const mig = await p.evaluate(() => { const X = __xta; const rec = X.serializeStoryRecord(X.state); const old = JSON.parse(JSON.stringify(rec)); const hasPc = !!(old.chapterData && old.chapterData.plotContext) || JSON.stringify(old).includes('"plotContext"'); function strip(o) { if (o && typeof o === 'object') { delete o.plotContext; Object.values(o).forEach(strip); } return o; } const legacy = strip(JSON.parse(JSON.stringify(rec))); const h1 = X.hydrateFromRecord(legacy), h2 = X.hydrateFromRecord(JSON.parse(JSON.stringify(rec))); return { hasPc, legacyHasPc: !!(h1 && h1.plotContext), legacyTitleOk: !!h1, bibleKept: (h1.mainPlot || '').length > 1000, restoredLock: !!(h2 && h2.plotContext && __XTA__.core.plotFindItem(h2.plotContext, __xta.state.plotContext.index.mainArcs[0].id).locked), arcs: h2 && h2.plotContext && h2.plotContext.index.mainArcs.length }; });
+  ok('6b migration: record V14.11.1 (không plotContext) hydrate được, mất 0 dữ liệu gốc, chưa có chỉ mục', mig.legacyTitleOk && !mig.legacyHasPc && mig.bibleKept, JSON.stringify(mig));
+  ok('6c backup/serialize mang theo plotContext (khóa + 5 arc) và nạp lại nguyên vẹn', mig.hasPc && mig.restoredLock && mig.arcs === 5, JSON.stringify(mig));
+  // khóa hồ sơ nhân vật: hậu kỳ client không ghi
+  const lockRes = await p.evaluate(() => { const s = __xta.state; s.characters = [{ id: 'c1', name: 'Trần Khải', tier: 'supporting', age: '30', history: [], profileLocked: true }]; const r = __xta.mergeCharacterUpdate({ name: 'Trần Khải', age: '99', personality: 'AI bịa', currentLocation: 'Hà Nội' }, 3, 'Trần Khải đi'); return { r, age: s.characters[0].age, pers: s.characters[0].personality || '', loc: s.characters[0].currentLocation || '', blocked: s.plotContext.blocked.length }; });
+  ok('7 hồ sơ nhân vật KHÓA: mergeCharacterUpdate (client) không ghi, có ghi nhận chặn', lockRes.r && lockRes.r.blockedLocked && lockRes.age === '30' && lockRes.pers === '' && lockRes.loc === '' && lockRes.blocked >= 1, JSON.stringify(lockRes));
+  // iPhone: không tràn ngang
+  await p.evaluate(() => { window.__plotUI.UI.tab = 'inspector'; window.__plotUI.UI.inspector.mode = 'preview'; window.__plotUI.render(); document.getElementById('plotCenter').scrollIntoView(); }); await p.waitForTimeout(300);
+  const ov = await p.evaluate(() => { const r = document.getElementById('plotCenter'), w = document.documentElement.clientWidth; const wide = [...r.querySelectorAll('*')].filter(e => { const b = e.getBoundingClientRect(); return b.right > w + 2 && !e.closest('.pc-tw') && !e.closest('.pc-tabs'); }).map(e => e.tagName + '.' + e.className).slice(0, 5); const small = [...r.querySelectorAll('button')].filter(e => e.offsetParent && e.getBoundingClientRect().height < 36).length; return { wide, small, sw: document.documentElement.scrollWidth, w }; });
+  ok('8 iPhone: không tràn ngang trong Plot Center, nút đủ lớn (≥36px)', ov.wide.length === 0 && ov.small === 0 && ov.sw <= ov.w + 2, JSON.stringify(ov));
+  await b.close(); const f = res.filter(x => !x.pass).length; console.log('v14_11_2 plot UI browser: ' + (res.length - f) + ' PASS, ' + f + ' FAIL (Chromium giả lập iPhone, mock model)'); process.exit(f ? 1 : 0);
+})().catch(e => { console.error('FAIL exception ' + e.stack); process.exit(1); });

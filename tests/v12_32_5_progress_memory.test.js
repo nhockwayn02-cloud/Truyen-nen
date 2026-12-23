@@ -5,7 +5,7 @@ const sb={console};vm.createContext(sb);
 vm.runInContext(core+'\n;Object.assign(this,{progressRulesPrompt,storySoFarPrompt,openLoopsPrompt,evaluateReview,buildQualityReviewPrompt,buildChapterPlanPrompt,storyControlPrompt,buildRewritePrompt,GATE_REVIEW_SCHEMA});',sb);
 // progress rules
 const p1=sb.progressRulesPrompt({chapterMatureFocus:'primary'});
-assert(/THAY ĐỔI/.test(p1)&&/hai phần ba/.test(p1)&&/cấm lặp lại cùng một hành động/i.test(p1),'luật tiến triển + PRIMARY');
+assert(/KHÔNG bắt buộc mỗi chương phải có thay đổi/.test(p1)&&/hai phần ba/.test(p1)&&/tránh lặp máy móc/i.test(p1),'luật tiến triển V14.11.2 (mềm) + PRIMARY');
 assert(!/hai phần ba/.test(sb.progressRulesPrompt({chapterMatureFocus:'none'})),'không PRIMARY thì không có luật tỉ lệ cảnh nóng');
 assert(/TIẾN TRIỂN/.test(sb.storyControlPrompt({})),'story control có tiến triển');
 // plan
@@ -13,10 +13,10 @@ assert(/THAY ĐỔI\/TIẾN TRIỂN/.test(sb.buildChapterPlanPrompt({chapterNumb
 // gate
 assert(/stagnation/.test(sb.GATE_REVIEW_SCHEMA),'schema stagnation');
 const rv=sb.evaluateReview({score:99,stagnation:true,stagnationNotes:['lặp cảnh 3 lần']},{});
-assert.strictEqual(rv.verdict,'HARD_FAIL');assert(rv.hardFailures.some(x=>/dậm chân/.test(x)&&/lặp cảnh/.test(x)));
+assert.notStrictEqual(rv.verdict,'HARD_FAIL','V14.11.2: stagnation chỉ là gợi ý, không phải lỗi nặng');assert.strictEqual(rv.hardFailures.length,0);assert(JSON.stringify(rv).includes('ít biến chuyển')&&JSON.stringify(rv).includes('lặp cảnh'),'vẫn được báo như cảnh báo mềm');
 const clean=sb.evaluateReview({score:99,hardFailures:['Không có lỗi continuity mức cao đã phát hiện']},{});
 assert.strictEqual(clean.hardFailures.length,0,'dòng kiểm tra đạt không được thành hard failure');
-assert(/SỬA STAGNATION BẮT BUỘC/.test(sb.buildRewritePrompt({chapterNumber:1,review:{stagnation:true},draft:'x'})),'rewrite phải có hướng sửa stagnation cụ thể');
+assert(/GỢI Ý SỬA STAGNATION/.test(sb.buildRewritePrompt({chapterNumber:1,review:{stagnation:true},draft:'x'})),'rewrite phải có hướng sửa stagnation cụ thể');
 assert(/stagnation=true CHỈ KHI/.test(sb.buildQualityReviewPrompt({draft:'x'})),'review prompt có luật stagnation');
 // story so far
 const chs=[];for(let i=1;i<=30;i++)chs.push({summary:'**Tóm tắt chương:** Sự kiện số '+i+' xảy ra. '+'Chi tiết dài '.repeat(40)});

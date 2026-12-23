@@ -25,7 +25,7 @@ const envOk = Object.assign({}, envNoPw, { playwright: true, chromium: true, mis
   await t("5 timeout: tiến trình treo bị kill, ghi TIMEOUT, tách khỏi lỗi assertion", async () => {
     const t0 = Date.now();
     const r = await R.runSuites([{ name: "hang", cmd: node, args: js("setInterval(()=>{},1000)"), timeoutMs: 700 }], { environment: envOk });
-    assert.strictEqual(r.results[0].status, "FAIL"); assert.ok(/TIMEOUT/.test(r.results[0].reason)); assert.ok(Date.now() - t0 < 8000);
+    assert.strictEqual(r.results[0].status, "TIMEOUT"); /* V14.11.1: TIMEOUT là trạng thái riêng (không phải PASS, không lẫn FAIL) */ assert.strictEqual(r.TIMEOUT, 1); assert.strictEqual(r.PASS, 0); assert.ok(/TIMEOUT/.test(r.results[0].reason)); assert.ok(Date.now() - t0 < 8000);
   });
   await t("6 kill cả cây tiến trình con (cháu không sống sót)", async () => {
     if (process.platform === "win32") return;

@@ -1,3 +1,40 @@
+## V14.11.2 — Professional Full Plot Intelligence
+- **Plot Index tự động**: đọc TOÀN BỘ Story Bible theo lô (coverage 100%, chia chunk liên tục, tiếp tục khi lỗi, không báo "hoàn tất" giả); ID ổn định, dedupe, nguồn gốc (sourceType/sourceId/vị trí/độ tin cậy). Mới: `state.plotContext` (additive).
+- **Kiểm soát tác giả**: AUTO / CONFIRMED / LOCKED (sửa, lưu, khóa/mở, lịch sử, khôi phục). Khóa được chặn ở tầng xử lý: `plotWriteItem`, `characterWriteBlocked` ở Client `mergeCharacterUpdate`, Worker `mergeCharacter`, `applyCharacterFill`, vòng `lastAppearance`.
+- **Context Retrieval**: structured + keyword + semantic cục bộ (trigram, không embedding) + relationship + historical; ngân sách token thích ứng; không âm thầm bỏ dữ liệu LOCKED; chặn lộ bí mật chưa được phép.
+- **AI Context Inspector**: hiển thị đúng gói context đã đưa vào prompt (hash, nguồn + lý do, nguồn bị loại, so sánh Client↔Worker).
+- **Plot Evolution có bằng chứng**: mỗi đề xuất kèm chương + đoạn + trích dẫn; đề xuất thiếu/giả bằng chứng bị loại; idempotent; đổi Canon và tiết lộ bí mật luôn cần tác giả duyệt.
+- **Client/Worker parity**: snapshot job (phiên bản + context hash), scene prompt nhận khối Plot, Worker ghi `adaptiveStats.plotContext`.
+- **Creative Freedom**: bỏ luật cứng "mỗi chương phải có thay đổi/cao trào"; stagnation/arcStall chỉ là cảnh báo mềm; Retcon/knowledge/nhân vật quan trọng trái phép vẫn HARD.
+- **UI**: Plot Control Center (`app/plot-ui.js`) tương thích iPhone.
+- Test mới: plot_core (21), worker_plot, plot_ui_browser (16), creative_freedom (6). Test cũ điều chỉnh có lý do: v14_7_31, v14_7_41, v14_9_3, v12_32_5, v12_32_18 (xem TEST_REPORT).
+- Không đổi: sàn 2000 từ cảnh nóng, Hot Finish 4000 token, khóa tuổi 18+, Memory L0–L5, định dạng lưu trữ (chỉ thêm).
+
+## V14.11.1 — Final Refinement & QA
+- **P0 Test runner**: `playwright` khai báo trong `devDependencies`; suite JS nạp Playwright được phân loại **e2e theo nội dung file** (hoặc thẻ `// @suite e2e|unit`), không chỉ theo tên/lệnh. `--skip-e2e` (= `--only-unit`) bỏ cả Python lẫn JS Playwright; `--only-e2e` chỉ chạy E2E; `--plan` in kế hoạch chạy. Trạng thái `TIMEOUT` riêng (không tính PASS, không lẫn FAIL; exit≠0). Thiếu Playwright (node) → SKIP/BLOCKED rõ lý do thay vì FAIL "Cannot find module". Scripts: `npm test` (= unit, không cần trình duyệt), `test:unit`, `test:e2e`, `test:all`, `test:strict`.
+- **P0 Scene prompt**: bỏ yêu cầu "mỗi lượt/scene/chương phải có thay đổi/biến chuyển/tình tiết mới" ở `HOT_SCENE_COMPLETION_RULE`, `UNFINISHED_SCENE_RULE`, `UNFINISHED_PREV_SCENE_RULE`, khối văn xuôi và prompt lập kế hoạch scene. "Không nhảy giờ/đổi địa điểm" thành `CONTINUITY_GUARD_RULE` có điều kiện (được chuyển khi Outline chỉ dẫn, tác giả yêu cầu, scene đã làm xong chức năng, hoặc có đoạn nối tự nhiên). Luật khép trọn cũ (`HOT_SCENE_FINISH_RULE`) chỉ dùng ở lượt phục hồi và cũng đã dùng guard có điều kiện.
+- **P1 Embodiment**: `SCENE_ADULT_BODY_ANCHOR` → `CHARACTER_EMBODIMENT_GUIDANCE` (tên cũ giữ làm alias): gợi ý, không checklist; giữ Character Profile/Canon, chống lặp, nêu rõ đồng thuận (không coi im lặng/do dự là đồng thuận; không dùng mô tả cơ thể thay đồng thuận). Bỏ ép "mỗi scene phải thêm 1–2 chi tiết thân thể mới".
+- **P1 Plan Engine**: bỏ cung kháng cự → phản bội → điểm gãy → day dứt trong `matureScenePlanBlock`/`buildChapterPlanPrompt`; thay bằng nhịp do Outline/tính cách quyết định + đồng thuận qua hành vi. `submissionLadderBlock()` giữ tên nhưng trả rỗng (không còn thang khuất phục nào vào prompt); nhãn mức thân mật trong gợi ý chương sau đổi sang trung tính.
+- **P1 Scene Lifecycle non-hot**: `classifySceneLifecycle` đa tín hiệu (hỏng/cắt, ý đồ tác giả `sceneFlowIntent` continue/transition/none cấp scene và cấp chương-cho-scene-cuối, mục tiêu Outline đã kiểm còn thiếu, cảnh nóng dừng sạch). Hỗ trợ đối thoại/điều tra/tranh luận. `lifecycleReason` lưu trong state scene (checkpoint) và `adaptiveStats.chapterLifecycle(+Reason)` (chương sau nối cả cảnh không nóng). Chỉ PAUSED hoặc nóng-dừng-sạch mới buộc scene/chương sau nối; objective_incomplete chỉ cảnh báo.
+- Test mới: `v14_11_1_runner_classification` (7), `v14_11_1_scene_lifecycle_nonhot` (19). Test cũ điều chỉnh có lý do: v14_9_12 (TIMEOUT riêng), v14_7_40 (thang khuất phục rỗng), v14_7_17 (plan không áp cung cố định), v14_10_4 + v14_9_4 (guard có điều kiện, gating mới), v14_7_15 + v14_9_3 (bỏ ép chi tiết mới mỗi scene).
+- Không đổi: định dạng lưu trữ, Memory L0–L5, sàn 2000 từ cảnh nóng, Hot Finish 4000 token, Hot Finish gating (INTERRUPTED), checkpoint/resume (chỉ thêm trường), parity Client/Worker.
+
+## V14.11.0 — Natural Scene Engine (Hybrid)
+- **Scene Lifecycle** (`classifySceneLifecycle`, `SCENE_LIFECYCLE`): phân biệt Generation Completion với Narrative Completion — ACTIVE/PAUSED/CONTINUABLE/COMPLETED/INTERRUPTED. Chỉ INTERRUPTED (token cắt, timeout, lỗi API, suy biến, đuôi cụt, rỗng) mới cần phục hồi. Lưu `lifecycle` vào state từng scene (checkpoint, additive), telemetry scene và `stats.chapterLifecycle`.
+- **Hot Finish** chỉ chạy khi scene INTERRUPTED + cảnh nóng chưa cao trào + tác giả không ghi "còn tiếp". Không còn chạy chỉ vì `hotActOpen()` true hay vì "không phải scene cuối" (thay điều kiện của V14.10.4).
+- Scene kế trong cùng chương nhận `UNFINISHED_PREV_SCENE_RULE` khi scene trước CONTINUABLE/PAUSED; scene đầu chương mới vẫn nhận `UNFINISHED_SCENE_RULE` (V14.10.4).
+- **Natural Scene Engine**: khối `NATURAL_SCENE_ENGINE_BLOCK` (4 mức ưu tiên + nguyên tắc viết tự nhiên) chèn một nguồn duy nhất vào prompt scene cho cả Client và Worker.
+- `EROTIC_ACTION_CRAFT` / `EROTIC_INNER_CRAFT` / `EROTIC_ARC_PACING_CRAFT` chuyển từ luật cứng sang gợi ý tay nghề tùy ngữ cảnh: bỏ ép đủ 5 lớp mỗi hành động, ép tỷ lệ nội tâm 1/4–1/3, ép nội tâm hai phía, cung cảm xúc cố định. Cung "kháng cự → cơ thể phản bội → điểm gãy → day dứt" được thay bằng gợi ý trong khung đồng thuận (phản ứng cơ thể không thay cho đồng thuận).
+- Test điều chỉnh (có lý do, không xóa): v14_7_53 (Hot Finish chỉ khi cảnh bị cắt thật; thêm ca dừng sạch → 0 lượt ép), v14_7_16 (bỏ kiểm tỷ lệ 1/4–1/3), v14_7_17 (kiểm gợi ý + đồng thuận thay cung cố định), v14_10_4 (điều kiện gating mới).
+- Mới: `v14_11_0_scene_lifecycle.test.js` (11 PASS), `v14_11_0_client_worker_parity.test.js` (14 PASS).
+- Không đổi: sàn 2000 từ cảnh nóng (theo từng chương), Hot Finish 4000 token, khóa tuổi 18+, Memory L0–L5, Strict Completion, định dạng Checkpoint/Backup (chỉ thêm trường), storage keys.
+
+## V14.10.4
+- Cảnh nóng viết tự nhiên, có thể kéo dài qua nhiều chương: `HOT_SCENE_COMPLETION_RULE` đổi từ "PHẢI đi trọn một vòng trong scene" sang luật mềm (ưu tiên: Outline/Kế hoạch/Mệnh lệnh nói còn tiếp → dừng ở nhịp tự nhiên; nói kết → cao trào + dư âm NGẮN; không ghi gì → tự quyết theo mạch). Luật khép trọn cũ giữ lại thành `HOT_SCENE_FINISH_RULE`, chỉ dùng cho lượt viết tiếp khi cảnh dở.
+- Hot Finish không ép cao trào ở scene CUỐI chương hoặc khi Outline/Kế hoạch/Mệnh lệnh ghi ý "còn tiếp" (`hotContinueIntent`). Không thêm ô UI.
+- Chương sau tự nhận cảnh nóng chương trước chưa cao trào là cảnh đang dở (`prevUnfinished` thêm `hotActOpen`, không còn phụ thuộc câu cụt); `UNFINISHED_SCENE_RULE` bỏ ép "đi trọn", cấm tóm tắt lại/nhảy giờ, yêu cầu mỗi chương có thay đổi mới.
+- Không đổi: sàn 2000 từ cảnh nóng (tính theo từng chương), Hot Finish 4000 token, khóa tuổi 18+, quy tắc đồng thuận, storage.
+
 ## V14.10.3
 - Prompt lập kế hoạch chương (Scene Graph): thêm QUY TẮC ĐỊA ĐIỂM — địa điểm do người dùng nêu trong Outline/Mệnh lệnh/Gợi ý là BẮT BUỘC cho scene tương ứng, thắng cả Arc lẫn đoạn kết chương trước; Arc/đoạn kết chương trước chỉ để nối mạch, không khóa địa điểm; chuyển địa điểm giữa scene bằng cầu nối ngắn; nếu không nêu thì không mặc định lặp địa điểm chương trước. Nhãn Gợi ý đổi từ "THAM KHẢO" sang "thấp hơn Outline về SỰ KIỆN, nhưng địa điểm là bắt buộc khi Outline không ghi nơi khác"; nhãn Arc Lock ghi rõ "không khóa địa điểm".
 - Không đổi: thứ tự ưu tiên sự kiện (Outline > Mệnh lệnh > Gợi ý), hợp đồng bất biến, dòng forbiddenDrift mặc định, sàn 2000 từ, khóa tuổi/đồng thuận, storage/schema.

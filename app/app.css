@@ -359,3 +359,23 @@ button,select,input[type=checkbox],input[type=radio],summary,label{touch-action:
 
 /* V14.9.7: .modal-close là <button> (bàn phím/đọc màn hình) — giữ nguyên diện mạo cũ */
 button.modal-close{background:none;border:0;padding:0;font-family:inherit;z-index:1}
+
+/* V14.11.2 — Plot Control Center (iPhone-safe: không tràn ngang, nút ≥40px) */
+#plotCenter{font-size:14px;max-width:100%;overflow-wrap:anywhere}
+#plotCenter .pc-row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+#plotCenter .btn{min-height:40px;padding:6px 10px}
+#plotCenter .pc-in,#plotCenter .pc-ta{width:100%;box-sizing:border-box;min-height:40px;font-size:16px}
+#plotCenter .pc-ta{min-height:84px}
+#plotCenter .pc-bar{height:8px;background:rgba(128,128,128,.25);border-radius:4px;overflow:hidden;margin:4px 0}
+#plotCenter .pc-bar i{display:block;height:100%;background:#4caf50}
+#plotCenter .pc-tabs{display:flex;gap:4px;overflow-x:auto;margin:8px 0;-webkit-overflow-scrolling:touch}
+#plotCenter .pc-tab{flex:0 0 auto;min-height:40px;padding:6px 10px;border-radius:8px;border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit}
+#plotCenter .pc-tab.on{background:rgba(76,175,80,.25);font-weight:600}
+#plotCenter .pc-card{border:1px solid rgba(128,128,128,.35);border-radius:10px;padding:8px;margin:8px 0}
+#plotCenter .pc-card-h{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#plotCenter .pc-badge{font-size:12px;padding:2px 8px;border-radius:10px;border:1px solid rgba(128,128,128,.5)}
+#plotCenter .pc-LOCKED{background:rgba(244,67,54,.2)}#plotCenter .pc-CONFIRMED{background:rgba(76,175,80,.2)}#plotCenter .pc-AUTO{background:rgba(33,150,243,.15)}
+#plotCenter .pc-type,#plotCenter .pc-small{font-size:12px}#plotCenter .pc-dim{opacity:.7}#plotCenter .pc-err{color:#e53935}
+#plotCenter .pc-tw{overflow-x:auto;max-width:100%}#plotCenter .pc-t{border-collapse:collapse;font-size:12px;min-width:520px}
+#plotCenter .pc-t td,#plotCenter .pc-t th{border:1px solid rgba(128,128,128,.3);padding:3px 5px;text-align:left;vertical-align:top}
+#plotCenter .pc-pre{white-space:pre-wrap;word-break:break-word;max-height:360px;overflow:auto;font-size:12px;border:1px solid rgba(128,128,128,.3);padding:6px;border-radius:8px}

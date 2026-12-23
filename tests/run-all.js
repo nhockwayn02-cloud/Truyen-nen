@@ -208,6 +208,15 @@ const dir = __dirname; const suites = [
   ["V14.10.1: giới hạn khối Quy Tắc Nâng Cao 7000, cắt theo dòng", process.execPath, ["v14_10_1_rules_clip.test.js"]],
   ["V14.10.2: bộ phát hiện suy biến không cắt oan thoại + bỏ tỷ lệ 20/65/15 + rút gọn prompt", process.execPath, ["v14_10_2_degeneration_prompt_trim.test.js"]],
   ["V14.10.3: địa điểm người dùng nêu thắng Arc/đoạn kết trước trong prompt lập kế hoạch", process.execPath, ["v14_10_3_plan_location.test.js"]],
+  ["V14.10.4: cảnh nóng viết tự nhiên, nối tiếp nhiều chương, không ép khép trọn", process.execPath, ["v14_10_4_natural_hot_chain.test.js"]],
+  ["V14.11.0: Scene Lifecycle — dừng chủ ý cuối chương, nối sang chương mới, timeout Worker + resume", process.execPath, ["v14_11_0_scene_lifecycle.test.js"]],
+  ["V14.11.0: Parity Client/Worker — Natural Scene Engine + Scene Lifecycle", process.execPath, ["v14_11_0_client_worker_parity.test.js"]],
+  ["V14.11.1: Test runner — phân loại unit/e2e theo nội dung, --skip-e2e, TIMEOUT, dependency Playwright", process.execPath, ["v14_11_1_runner_classification.test.js"]],
+  ["V14.11.1: Scene Lifecycle non-hot (14 ca) + Plan/Writer/Embodiment thống nhất", process.execPath, ["v14_11_1_scene_lifecycle_nonhot.test.js"]],
+  ["V14.11.2: Plot Intelligence lõi (indexing/khóa/retrieval/evolution, mock)", process.execPath, ["v14_11_2_plot_core.test.js"]],
+  ["V14.11.2: Creative Freedom (prompt không ép thay đổi/cao trào; gate chỉ gợi ý; canon vẫn cứng)", process.execPath, ["v14_11_2_creative_freedom.test.js"]],
+  ["V14.11.2: Worker + Client/Worker parity Plot (prompt thật, snapshot, khóa hồ sơ)", process.execPath, ["v14_11_2_worker_plot.test.js"]],
+  ["V14.11.2: Plot Control Center + Context Inspector (trình duyệt thật, iPhone giả lập)", process.execPath, ["v14_11_2_plot_ui_browser.test.js"]],
   ["E2E giao diện", "python3", ["e2e.py"], {}, true],
   ["E2E V14.0.15 tính năng mới", "python3", ["e2e_v14_0_15.py"], {}, true],
   ["E2E job nền", "python3", ["e2e_bg.py"], {}, true],
@@ -220,20 +229,24 @@ const dir = __dirname; const suites = [
 ];
 
 /* V14.9.12 Regression Runner V2 — xem tests/lib/runner.js. Tuỳ chọn: --strict (BLOCKED/SKIP làm exit≠0), --require-e2e (E2E thiếu môi trường = BLOCKED), --timeout=<giây> (mặc định 180), --report-dir=<thư mục>. */
-const argv = process.argv.slice(2), has = f => argv.includes(f), val = (n, d) => { const a = argv.find(x => x.startsWith("--" + n + "=")); return a ? a.split("=")[1] : d; };
+const argv = process.argv.slice(2), has = f => argv.includes(f) || (f === "--skip-e2e" && argv.includes("--only-unit")), val = (n, d) => { const a = argv.find(x => x.startsWith("--" + n + "=")); return a ? a.split("=")[1] : d; };
 const _strictSuites = /v14_9_11_live_test|security\.test|v14_3_4_create_job|v14_7_8_create_job|v14_9_10_remaining|v14_9_11_ssrf|v14_9_12_/;
 const timeoutMs = Math.max(5, Number(val("timeout", 180))) * 1000;
 const specs = suites.map(([name, cmd, args, env, optional]) => {
   /* Các fixture cũ dùng endpoint giả "http://mock/..." → chạy với lối thoát ALLOW_INSECURE_ENDPOINT=1 (chỉ trong test, KHÔNG dùng ở production); suite kiểm chính việc xác minh endpoint thì không đặt. */
   const defEnv = args.some(a => _strictSuites.test(String(a))) || cmd !== process.execPath ? {} : { ALLOW_INSECURE_ENDPOINT: "1" };
-  const isE2E = cmd === "python3";
+  const cls = R.classifySuite(cmd, args.map(a => path.join(dir, a))), isE2E = cls.kind === "e2e";   // V14.11.1: phân loại theo nội dung (Python E2E + JS Playwright + thẻ @suite)
   /* V14.10.0: phân loại nhóm để báo cáo (E2E / Security / Worker / Model Routing / CostGuard / Memory-Canon / Integration / Unit). Phân loại theo tên suite — chỉ để thống kê, không ảnh hưởng PASS/FAIL. */
   const group = isE2E ? "E2E" : /bảo mật|security|ssrf|cors|ghim ip|token/i.test(name) ? "Security" : /định tuyến|routing/i.test(name) ? "Model Routing" : /cost|ngân sách|budget/i.test(name) ? "CostGuard" : /worker|checkpoint|resume|job nền|COMPLETE giả/i.test(name) ? "Worker" : /memory|canon|continuity|bộ nhớ|nhân vật|timeline|story clock|ledger/i.test(name) ? "Memory/Canon" : /integration|tích hợp|live test|pipeline|runner/i.test(name) ? "Integration" : "Unit";
-  return { name, group, cmd, args: args.map(a => path.join(dir, a)), env: Object.assign({}, defEnv, env || {}), kind: isE2E ? "e2e" : "node", skipReason: isE2E && has("--skip-e2e") ? "bỏ qua có chủ đích bằng --skip-e2e (chưa được kiểm chứng)" : undefined, optional: !!optional, timeoutMs: /worker\.integration|e2e/.test(args.join(" ")) ? Math.max(timeoutMs, 240000) : timeoutMs };
+  return { name, group, cmd, args: args.map(a => path.join(dir, a)), env: Object.assign({}, defEnv, env || {}), kind: isE2E ? "e2e" : "node", skipReason: isE2E && has("--skip-e2e") ? "bỏ qua có chủ đích bằng --skip-e2e (chưa được kiểm chứng)" : undefined, optional: !!optional || isE2E, timeoutMs: /worker\.integration|e2e/.test(args.join(" ")) ? Math.max(timeoutMs, 240000) : timeoutMs };
 });
+/* V14.11.1: --only-e2e chỉ chạy suite E2E (Python + JS Playwright); --skip-e2e / --only-unit bỏ MỌI suite cần trình duyệt. */
+const selected = has("--only-e2e") ? specs.filter(x => x.kind === "e2e") : specs;
+/* V14.11.1: --plan = in kế hoạch chạy (loại suite, runtime, có bị bỏ qua không) rồi thoát, KHÔNG chạy suite nào. */
+if (has("--plan")) { const rows = selected.map(x => ({ name: x.name, kind: x.kind, skipped: !!x.skipReason })); if (has("--json")) console.log(JSON.stringify(rows)); else rows.forEach(r => console.log((r.skipped ? "SKIP " : "RUN  ") + r.kind.padEnd(5) + " " + r.name)); process.exit(0); }
 (async () => {
-  const rep = await R.runSuites(specs, { cwd: path.join(dir, ".."), requireE2E: has("--require-e2e"), log: console.log });
+  const rep = await R.runSuites(selected, { cwd: path.join(dir, ".."), requireE2E: has("--require-e2e"), log: console.log });
   const files = R.writeReports(rep, val("report-dir", path.join(dir, "reports")));
   console.log("\n" + R.summaryText(rep) + "\nBáo cáo: " + path.relative(process.cwd(), files.json) + " , " + path.relative(process.cwd(), files.txt));
-  process.exit(rep.FAIL || ((has("--strict")) && (rep.SKIP || rep.BLOCKED)) ? 1 : 0);
+  process.exit(rep.FAIL || rep.TIMEOUT || ((has("--strict")) && (rep.SKIP || rep.BLOCKED)) ? 1 : 0);
 })();

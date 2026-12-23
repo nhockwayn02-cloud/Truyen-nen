@@ -10,10 +10,10 @@ t('nấc theo số chương và số lần quan hệ (lấy thấp hơn), không
   assert.strictEqual(F.submissionStageFor(0, 0), 1); assert.strictEqual(F.submissionStageFor(1, 5), 1); assert.strictEqual(F.submissionStageFor(5, 1), 2);
   assert.strictEqual(F.submissionStageFor(10, 3), 3); assert.strictEqual(F.submissionStageFor(20, 1), 2); assert.strictEqual(F.submissionStageFor(20, 9), 4);
 });
-t('nhân vật mới xuất hiện bị khóa ở nấc 1, cấm gọi chủ/tuyên thệ', () => {
+t('nhân vật mới: bộ đếm mức thân mật vẫn là 1 nhưng KHÔNG còn khối thang khuất phục nào được đưa vào prompt (V14.11.1)', () => {
   const st = mk([{ text: 'Mai gặp Lan ở văn phòng.' }]); const l = F.submissionLadder(st, 2, st.chapters);
   assert.strictEqual(l.length, 1); assert.strictEqual(l[0].stage, 1);
-  const b = F.submissionLadderBlock(st, 2, st.chapters); assert.ok(/Mai/.test(b) && /NẤC 1/.test(b) && /KHÔNG gọi chủ/.test(b));
+  const b = F.submissionLadderBlock(st, 2, st.chapters); assert.strictEqual(b, '', 'không còn trần/khuôn cưỡng chế trong prompt');
 });
 t('nấc tăng dần theo diễn biến thật, nhân vật phụ chung chung bị bỏ', () => {
   const chs = Array.from({ length: 10 }, () => ({ text: hotTxt })), st = mk(chs, { characters: [{ name: 'Mai', tier: 'supporting', firstAppearance: 1 }, { name: 'Gã hàng xóm', tier: 'supporting', firstAppearance: 1 }] });

@@ -78,7 +78,7 @@ const work = 'Cô vào văn phòng, đi thang máy lên tầng 12, vào phòng h
   });
   await t('17 Tả thân thể: ưu tiên ẩn dụ trực tiếp, "như" tối đa 2 lần mỗi cảnh', () => { assert.ok(/hạn chế chữ "như\/giống như" \(tối đa 2 lần mỗi cảnh\)/.test(C.BODY_PROSE_CRAFT) && !/đầy như quả chín/.test(C.BODY_PROSE_CRAFT)); });
   await t('18 Dư âm cảnh nóng chỉ cần NGẮN, không bắt chăm sóc sau', () => {
-    assert.ok(/dư âm NGẮN/.test(C.HOT_SCENE_COMPLETION_RULE) && /không cần chăm sóc\/trò chuyện sau cảnh/.test(C.HOT_SCENE_COMPLETION_RULE) && /TUYỆT ĐỐI không nhảy giờ/.test(C.HOT_SCENE_COMPLETION_RULE), 'vẫn cấm nhảy giờ/đổi chỗ giữa cảnh');
+    assert.ok(/dư âm NGẮN/.test(C.HOT_SCENE_COMPLETION_RULE) && /không cần chăm sóc\/trò chuyện sau cảnh/.test(C.HOT_SCENE_COMPLETION_RULE) && /continuity guard CÓ ĐIỀU KIỆN/.test(C.HOT_SCENE_COMPLETION_RULE) && !/TUYỆT ĐỐI/.test(C.HOT_SCENE_COMPLETION_RULE), 'V14.11.1: giữ mạch thời gian/địa điểm như guard có điều kiện, không còn tuyệt đối');
   });
   await t('19 Khối biến thể có "MỤC ĐÍCH CẢNH" đa dạng; beat nóng tự chèn không còn khuôn kháng cự→gãy, ghi đồng thuận', () => {
     const b = C.eroticVarietyBlock({ mature: true, chapters: [{ text: 'a' }] }); assert.ok(/MỤC ĐÍCH CẢNH/.test(b) && /không bắt mọi cảnh nóng phục vụ cùng một chức năng/.test(b));
