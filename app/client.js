@@ -3572,7 +3572,19 @@ function applySemanticProseFixes(text, sentences, items, minConfidence) {
 }
 // Liệt kê từ lạ (không phải âm tiết tiếng Việt) chen trong văn bản. Chỉ để cảnh báo / làm đầu vào cho bước tự sửa.
 // V12.20: bắt cả từ CÓ DẤU bị ghép lỗi (mươititude, bănnton, bọcampo); trước đây chỉ bắt từ không dấu.
-const _LOANWORD_OK = new Set(['mini','micro','notebook','laptop','router','switch','robot','analog','digital','decibel','drap','vest','wifi','internet','online','offline','email','camera','video','radio','taxi','menu','game','show','shop','test','app','sim','usb','pin','tivi','karaoke','cà']);
+const _LOANWORD_OK = new Set(['mini','micro','notebook','laptop','router','switch','robot','analog','digital','decibel','drap','vest','wifi','internet','online','offline','email','camera','video','radio','taxi','menu','game','show','shop','test','app','sim','usb','pin','tivi','karaoke','cà',
+  /* V14.11.3: từ vay mượn/thuật ngữ có nghĩa — Chuẩn hóa KHÔNG được coi là từ lạ */
+  'socola','silicon','cabo','vaseline','motor','karate','hamburger','club','champagne','cognac','brandy','tablet','module','cabin','container','pickup','limousine','ampli','server','cloud','hacker','drone','vitamin','protein','calo','canxi','insulin','morphin','cocain','heroin','adrenaline','testosterone','estrogen','hydro','nitơ','ozone','điezen','condom','tampon','crom','carbon','nylon','polyester','cotton','satin','latex','whisky','sofa','remote','inox','bluetooth','massage','casino','yoga','bikini','jeans','sandwich','pizza','vodka','cocktail','lingerie','corset','titan',
+  'lube','spandex','gothic','jazz','blues','fitness','laser','serum','spray','mascara','eyeliner','lipstick','hotel','resort','villa','penthouse','sushi','ramen','kimono','geisha','ninja','samurai','tango','salsa','ballet','piano','violin','guitar','opera','saxophone','espresso','cappuccino','latte','whiskey','wine','beer','smartphone','iphone','android','facebook','zalo','youtube','tiktok','google']);
+/* V14.11.3: tiếng động/cảm thán — gồm cả biến thể kéo dài chữ (ùmmm, rèèèè, ôiii) */
+const _SFX_OK = new Set(['hah','hèm','lengkeng','leng','keng','grừ','gừ','ugh','hng','ngh','nng','nnng','hnn','uhm','ahn','mmm','hic','hức','ực','cạch','xoẹt','phập','bụp','chụt','bốp','ùm','ừm','ưm','ôi','rè','bệt','cọt','cẹt','tách','xịt','rít','rầm','ầm','ào','vút','véo','bộp','bịch','lách','cách','cốc','cộp','khục','khẽ','hự','hừ','hức','hự','ư','ư ử','ưm','hử','hửm']);
+function _isSfxVariant(low) {
+  if (_SFX_OK.has(low)) return true;
+  const col = low.replace(/(\p{L})\1+/gu, '$1');
+  if (col !== low && (_SFX_OK.has(col) || _VN_OK.has(col) || _isValidVnSyllable(col))) return true;
+  const col2 = low.replace(/(\p{L})\1{2,}/gu, '$1$1');
+  return col2 !== low && (_SFX_OK.has(col2) || _isValidVnSyllable(col2));
+}
 function findStrayWords(text, allowNames, limit) {
   const out = []; const seen = new Set(); const max = Number(limit) || 12;
   const allow = new Set(_normWords((allowNames || []).join(" ")).map(w => w.normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
@@ -3592,6 +3604,7 @@ function findStrayWords(text, allowNames, limit) {
   for (const t of toks) {
     const low = t.toLowerCase();
     if (seen.has(low)) continue;
+    if (_isSfxVariant(low)) continue; // V14.11.3: tiếng động kéo dài chữ
     if (_LOANWORD_OK.has(low)) continue; // V14.3.8: từ vay mượn thông dụng trong tiếng Việt hiện đại (robot, router, notebook, mini...)
     if (/^[A-Za-z]+$/.test(t)) {
       if (t.length < 4) continue;

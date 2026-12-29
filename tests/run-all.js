@@ -215,6 +215,7 @@ const dir = __dirname; const suites = [
   ["V14.11.1: Scene Lifecycle non-hot (14 ca) + Plan/Writer/Embodiment thống nhất", process.execPath, ["v14_11_1_scene_lifecycle_nonhot.test.js"]],
   ["V14.11.2: Plot Intelligence lõi (indexing/khóa/retrieval/evolution, mock)", process.execPath, ["v14_11_2_plot_core.test.js"]],
   ["V14.11.2: Creative Freedom (prompt không ép thay đổi/cao trào; gate chỉ gợi ý; canon vẫn cứng)", process.execPath, ["v14_11_2_creative_freedom.test.js"]],
+  ["V14.11.3: từ vay mượn (socola/silicon/cabo…) không bị Chuẩn hóa coi là từ lạ", process.execPath, ["v14_11_3_loanwords.test.js"]],
   ["V14.11.2: Worker + Client/Worker parity Plot (prompt thật, snapshot, khóa hồ sơ)", process.execPath, ["v14_11_2_worker_plot.test.js"]],
   ["V14.11.2: Plot Control Center + Context Inspector (trình duyệt thật, iPhone giả lập)", process.execPath, ["v14_11_2_plot_ui_browser.test.js"]],
   ["E2E giao diện", "python3", ["e2e.py"], {}, true],
