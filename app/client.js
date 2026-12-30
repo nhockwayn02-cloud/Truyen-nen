@@ -1558,7 +1558,7 @@ function buildAdaptiveSceneWritePrompt(o) {
     o.isFinalScene ? 'KẾT CHƯƠNG CÓ MÓC: câu cuối KHÔNG được là lời tóm tắt nội tâm hay kế hoạch ("cô biết…", "chuẩn bị cho…"). Kết bằng một hình ảnh cụ thể, một câu thoại, hoặc một thông tin/biến cố mới khiến người đọc muốn lật trang.' : '',
     o.endingAnchor && o.isFinalScene ? 'ĐIỂM KẾT BẮT BUỘC: ' + String(o.endingAnchor).replace(/\s+/g, ' ').slice(0, 360) : '',
     o.previousTail ? (o.isOpeningScene
-      ? 'ĐOẠN KẾT CHƯƠNG TRƯỚC — KHÓA CẢNH MỞ: phải nối đúng địa điểm, thời điểm và người đang có mặt. Nếu muốn chuyển từ đường phố/phòng/xe sang nơi khác, bắt buộc viết hành động di chuyển hoặc câu chuyển tự nhiên trước khi đổi cảnh; tuyệt đối không nhảy thẳng vào địa điểm mới:\n'
+      ? 'ĐOẠN KẾT CHƯƠNG TRƯỚC — KHÓA CẢNH MỞ: phải nối đúng địa điểm, thời điểm và người đang có mặt. Nếu muốn chuyển từ đường phố/phòng/xe sang nơi khác, bắt buộc viết hành động di chuyển hoặc câu chuyển tự nhiên trước khi đổi cảnh; tuyệt đối không nhảy thẳng vào địa điểm mới. KHÔNG quay về đầu ngày/đầu chương trước và KHÔNG kể lại sự kiện đã diễn ra (tin nhắn, cảnh trước đó…): cảnh mở phải viết TIẾP ngay sau câu cuối bên dưới:\n'
       : 'ĐUÔI SCENE TRƯỚC — nối tiếp, không lặp:\n') + compactSceneTail(o.previousTail, 2400) : 'Mở scene đầu chương.',
     o.prevUnfinished ? (o.isOpeningScene ? UNFINISHED_SCENE_RULE : UNFINISHED_PREV_SCENE_RULE) : '',
     isHotSceneDef(o.scene) ? HOT_SCENE_COMPLETION_RULE : '',
@@ -3593,6 +3593,12 @@ function findStrayWords(text, allowNames, limit) {
   /* V14.3.5: "de" (pinyin 的/得/地) và "then" (tiếng Anh "rồi/sau đó") rò vào truyện. "de" < 4 chữ cái nên bị bỏ qua; "then" là âm tiết Việt hợp lệ ("then cài") nên bị coi là đúng. */
   { const src = String(text || "");
     if (!allow.has("de") && /(?<![\p{L}\p{N}])de(?![\p{L}\p{N}])/u.test(src)) { out.push("de"); seen.add("de"); }
+    /* V14.11.3: từ tiếng Anh NGẮN (<4 chữ cái) rò vào văn xuôi, vô nghĩa trong tiếng Việt ("wet", "she", "was"...). Chỉ gắn cờ ca chắc chắn; các từ không phải âm tiết Việt. */
+    for (const w of ["wet","yet","she","her","his","you","was","are","but","not","for","and","the","had","has","him","our","out","its"]) {
+      if (out.length >= max) break;
+      if (allow.has(w) || _LOANWORD_OK.has(w) || seen.has(w)) continue;
+      if (new RegExp("(?<![\\p{L}\\p{N}])" + w + "(?![\\p{L}\\p{N}])", "u").test(src)) { out.push(w); seen.add(w); }
+    }
     if (!allow.has("then") && out.length < max) {
       for (const m of src.matchAll(/(?<![\p{L}\p{N}])then(?![\p{L}\p{N}])/gu)) {
         const after = src.slice(m.index + 4, m.index + 24), before = src.slice(Math.max(0, m.index - 14), m.index);
@@ -5492,6 +5498,14 @@ async function runAdaptiveChapterPipeline(o, deps) {
       if (!errors.length && pieces.length && deps.sceneOverlapCheck !== false) {
         const ov = sceneParaphraseOverlap(pieces.join('\n\n'), text);
         if (ov.hit >= 3 && ov.hit / Math.max(1, ov.total) >= 0.3) overlapErr = 'LẶP SCENE TRƯỚC: ' + ov.hit + '/' + ov.total + ' đoạn kể lại sự kiện đã có ở scene trước (chỉ khác cách diễn đạt). Viết lại: chỉ làm checklist riêng của scene này và tiến sang diễn biến MỚI, không nhắc lại chi tiết cũ.';
+      }
+      /* V14.11.3: scene MỞ CHƯƠNG kể lại sự kiện của CHƯƠNG TRƯỚC (đã diễn ra) thay vì nối tiếp đoạn kết. Trước đây chỉ so với scene cùng chương nên lỗi này không bị bắt. */
+      if (!errors.length && !overlapErr && i === 0 && priorChapters.length && deps.sceneOverlapCheck !== false) {
+        const pt = String(priorChapters[priorChapters.length - 1].text || '');
+        if (pt) {
+          const ovp = sceneParaphraseOverlap(pt, text);
+          if (ovp.hit >= 3 && ovp.hit / Math.max(1, ovp.total) >= 0.3) overlapErr = 'LẶP CHƯƠNG TRƯỚC: ' + ovp.hit + '/' + ovp.total + ' đoạn kể lại sự kiện đã diễn ra ở chương trước. Viết lại: cảnh mở đầu phải nối TIẾP NGAY tại ĐOẠN KẾT CHƯƠNG TRƯỚC (đúng địa điểm, thời điểm, người đang có mặt), không quay về đầu ngày, không kể lại tin nhắn/sự kiện đã xảy ra.';
+        }
       }
       /* V14.3.3: scene < 60% ngân sách -> viết lại (mềm, không hủy job; lượt cuối nhận bản đó và để bước bù từ lo). Trước đây phần thiếu bị bù bằng top-up NỐI SAU CÂU KẾT chương. */
       let shortErr = '';
