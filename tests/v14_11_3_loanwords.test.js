@@ -24,5 +24,6 @@ console.log('v14_11_3 loanwords: '+p+' PASS (mock)');
     const r=c2.__o.sceneParaphraseOverlap(prior,replay);assert.ok(r.hit>=3&&r.hit/r.total>=0.3,JSON.stringify(r));
     const fresh=c2.__o.sceneParaphraseOverlap(prior,mk('y',6));assert.ok(!(fresh.hit>=3&&fresh.hit/Math.max(1,fresh.total)>=0.3));
   });
+  t('neo mở chương xác định có ở core/client/worker',()=>{[core,cl,wk].forEach(x=>assert.ok(x.includes('MỞ ĐÚNG TẠI ĐIỂM KẾT CHƯƠNG TRƯỚC')))});
   console.log('v14_11_3 chapter-open guard: ok (mock)');
 }

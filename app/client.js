@@ -5364,6 +5364,20 @@ async function runAdaptiveChapterPipeline(o, deps) {
   if (!graph && lastCandidate && lastChecked && lastChecked.heatOnly) { graph = injectHotBeat(lastCandidate, st, chapterContract); }
   if (!graph) return { rejected: true, reason: 'PLAN_REJECTED: ' + (planError || 'Scene Graph không hợp lệ') };
   if (chapterNeedsHeat(st) && !planHasHotBeat(graph)) graph = injectHotBeat(graph, st, chapterContract);
+  /* V14.11.3: NEO MỞ CHƯƠNG (xác định, không phụ thuộc AI lập kế hoạch). Chương trước dừng giữa cảnh, hoặc người dùng ghi "mở tiếp ngay từ…" ->
+     scene đầu bắt buộc nối đúng điểm kết chương trước; AI plan hay đặt cảnh nối tiếp ở scene sau và mở bằng cảnh đã diễn ra. */
+  if (!resumeCp && priorChapters.length && graph.scenes && graph.scenes.length) {
+    const _pv = priorChapters[priorChapters.length - 1];
+    const _hintTxt = [st.nextChapterHint, st.directive, st.chapterOutline].map(v => String(v || '')).join('\n');
+    if (chapterEndsUnfinished(_pv) || /mở tiếp (?:ngay )?(?:từ|tại)|nối tiếp ngay|viết tiếp ngay|tiếp ngay từ cảnh/i.test(_hintTxt)) {
+      const _tail = String(_pv.text || '').trim().slice(-360).replace(/\s+/g, ' ');
+      const _s0 = graph.scenes[0], _tag = 'MỞ ĐÚNG TẠI ĐIỂM KẾT CHƯƠNG TRƯỚC';
+      if (_s0 && !(Array.isArray(_s0.beats) && _s0.beats.some(b => String(b).indexOf(_tag) === 0))) {
+        _s0.beats = [_tag + ' (không quay về đầu ngày, không kể lại sự kiện đã diễn ra): "…' + _tail + '" — viết tiếp NGAY sau khoảnh khắc đó, cùng địa điểm/thời điểm/người có mặt. Các mục còn lại của scene này chỉ viết SAU khi đã nối tiếp xong, và bỏ mục nào chỉ là kể lại điều chương trước đã có.'].concat(Array.isArray(_s0.beats) ? _s0.beats : []);
+        _s0.purpose = 'Nối tiếp ngay đoạn kết chương trước. ' + String(_s0.purpose || '');
+      }
+    }
+  }
 
   // V14.0.12: nhân vật có tên trong Outline/chương trước (chưa vào Character Database) được thêm vào cast cho từng scene,
   // để prompt scene không cấm đúng người mà Outline yêu cầu.
