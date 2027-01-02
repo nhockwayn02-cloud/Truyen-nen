@@ -1,0 +1,9 @@
+## V14.11.4 — Professional Novel Writing Audit & Upgrade (Story Integrity)
+- **Canon Event Ledger** (`state.integrity.events`): eventId/chapterId/sceneId/timestamp/location/participants/eventDescription/cause/consequence/knowledgeChanges/involvedItems/status/sourceReference. Trạng thái planned → established → confirmed (Sync Canon) / contradicted / superseded. Mục Outline **planned KHÔNG phải Canon**.
+- **Resource & Physical**: sổ vật dụng (itemId/owner/holder/location/condition/status/lastChangedAt/sourceScene) + thương tích/ốm; phát hiện tháo lại món đã tháo, dùng món đã đặt xuống chưa cầm lại, dùng vật đã phá hủy/mất, hoạt động mạnh khi đang bị thương nặng.
+- **Knowledge boundary** (bí mật + người chưa biết, có tiết lộ hợp lệ), **Travel timing** (luật di chuyển tối thiểu giờ), **Causal** (chuyển biến/tiến bộ vô căn cứ), **nhân vật đã chết hành động**. Mức P0/P1/P2; chỉ CẢNH BÁO, không tự sửa Canon; Canon khóa/đã xác nhận không bị ghi đè (sinh P0).
+- **Ending Enforcement** (ưu tiên cao): `softEnding/hardEnding/requiredFinalEvent/forbiddenAfterEnding/allowEpilogue`, đặt trong UI hoặc dòng `KẾT CỨNG:`/`KẾT MỀM:` ở Gợi ý/Mệnh lệnh/Outline. Hard stop dùng chung cho **Local, Continue, Regenerate, Background**: không viết scene sau điểm kết, không continuation/hot-finish/top-up/beat-repair/auto-continue/mở rộng cuối, phần văn sau điểm kết bị cắt (giữ bản gốc để khôi phục).
+- Dùng chung lõi `shared/core.js` (client + worker cùng mã); xác định, **không thêm API call**; truyện cũ không có `state.integrity` chạy như cũ; snapshot theo chương để Regenerate/viết lại không nhiễm trạng thái bản cũ.
+- UI: mục "0.16 Toàn vẹn truyện" (`app/integrity-ui.js`): tổng quan, cảnh báo (chấp nhận/từ chối), vật dụng & thể trạng (sửa tay/khóa), sự kiện Canon, điểm kết, quy tắc tác giả.
+- Test mới: `v14_11_4_integrity.test.js` (27 mock). Không đổi: sàn 2000 từ cảnh nóng, Hot Finish 4000 token, khóa 18+, Memory L0–L5, định dạng lưu trữ (chỉ thêm `integrity`).
+

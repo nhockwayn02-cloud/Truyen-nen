@@ -25,5 +25,20 @@ console.log('v14_11_3 loanwords: '+p+' PASS (mock)');
     const fresh=c2.__o.sceneParaphraseOverlap(prior,mk('y',6));assert.ok(!(fresh.hit>=3&&fresh.hit/Math.max(1,fresh.total)>=0.3));
   });
   t('neo mở chương xác định có ở core/client/worker',()=>{[core,cl,wk].forEach(x=>assert.ok(x.includes('MỞ ĐÚNG TẠI ĐIỂM KẾT CHƯƠNG TRƯỚC')))});
+  t('chương ngay trước CHƯA Sync (DRAFTED) vẫn là nguồn nối mạch, không lùi về chương cũ hơn',()=>{
+    const c3={console};c3.globalThis=c3;vm.createContext(c3);vm.runInContext(core+"\n;globalThis.__r={buildRecentBlocks};",c3);
+    const ch=(n,st)=>({number:n,status:st,text:'Doan '+n+' '+'x '.repeat(30)+' KET_'+n,summary:'tt'+n});
+    const a=c3.__r.buildRecentBlocks([ch(3,'SYNCED'),ch(4,'SYNCED'),ch(5,'DRAFTED')]).recentFullText;
+    assert.ok(a.includes('KET_5')&&!a.includes('KET_4')&&/chưa Sync Canon/.test(a));
+    const b=c3.__r.buildRecentBlocks([ch(3,'SYNCED'),ch(4,'SYNCED')]).recentFullText; assert.ok(b.includes('KET_4'));
+  });
+  t('sổ vật dụng: scene sau thấy món đã tháo ở scene xa hơn; truyện không có vật dụng thì không thêm khối',()=>{
+    const c4={console};c4.globalThis=c4;vm.createContext(c4);vm.runInContext(core+"\n;globalThis.__i={itemStateDigest,itemStateBlock};",c4);
+    const d=c4.__i.itemStateDigest(['Hắn tháo khẩu trang cho cô ta, đặt xuống mép bàn. Trời mưa nặng hạt.','Họ nói chuyện rất lâu bên cửa sổ tối.','Nàng cười.']);
+    assert.ok(d.length===1&&/khẩu trang/.test(d[0]));
+    assert.ok(/KHÔNG làm lại cùng hành động/.test(c4.__i.itemStateBlock({itemDigest:d})));
+    assert.strictEqual(c4.__i.itemStateBlock({itemDigest:c4.__i.itemStateDigest(['Trời mưa. Họ đi dạo.'])}),'');
+    assert.ok(/itemStateDigest\(i === 0/.test(core)&&cl.includes('itemStateBlock(o)')&&wk.includes('itemStateBlock(o)'));
+  });
   console.log('v14_11_3 chapter-open guard: ok (mock)');
 }
